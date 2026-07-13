@@ -113,8 +113,13 @@ async def init_local_database() -> None:
             async with engine.begin() as connection:
                 await connection.run_sync(Base.metadata.create_all)
                 await _migrate_sqlite_m2(connection)
+                await _migrate_sqlite_m4(connection)
 
         async with AsyncSessionLocal() as session:
+            from datetime import date
+
+            from app.core.paye import PAYE_TAX_YEAR_REFERENCES
+            from app.models.paye import PayeTaxYearReference
             tenant = await session.get(Tenant, DEFAULT_TENANT_ID)
             if tenant is None:
                 result = await session.execute(
@@ -167,6 +172,33 @@ async def init_local_database() -> None:
                                 permission_id=permission.id,
                             )
                         )
+
+            for reference in PAYE_TAX_YEAR_REFERENCES:
+                result = await session.execute(
+                    select(PayeTaxYearReference).where(
+                        PayeTaxYearReference.tax_year == reference["tax_year"],
+                        PayeTaxYearReference.region == reference["region"],
+                    )
+                )
+                if result.scalar_one_or_none() is None:
+                    session.add(
+                        PayeTaxYearReference(
+                            tax_year=reference["tax_year"],
+                            region=reference["region"],
+                            personal_allowance=reference["personal_allowance"],
+                            basic_rate_limit=reference["basic_rate_limit"],
+                            higher_rate_limit=reference["higher_rate_limit"],
+                            basic_rate=reference["basic_rate"],
+                            higher_rate=reference["higher_rate"],
+                            additional_rate=reference["additional_rate"],
+                            emergency_tax_code=reference["emergency_tax_code"],
+                            effective_from=date.fromisoformat(
+                                reference["effective_from"]
+                            ),
+                            effective_to=date.fromisoformat(reference["effective_to"]),
+                            source=reference["source"],
+                        )
+                    )
 
             result = await session.execute(
                 select(User).where(User.email == settings.local_admin_email)
@@ -247,3 +279,54 @@ async def _migrate_sqlite_m2(connection) -> None:  # type: ignore[no-untyped-def
             "WHERE employee_number IS NULL OR employee_number = ''"
         )
     )
+
+
+async def _migrate_sqlite_m4(connection) -> None:  # type: ignore[no-untyped-def]
+    """Patch existing local SQLite payroll tables into the M4 PAYE shape."""
+    result = await connection.execute(text("PRAGMA table_info(pay_runs)"))
+    pay_run_columns = {row[1] for row in result.fetchall()}
+    if pay_run_columns and "total_paye_tax" not in pay_run_columns:
+        await connection.execute(
+            text(
+                "ALTER TABLE pay_runs ADD COLUMN total_paye_tax NUMERIC(14, 2) "
+                "NOT NULL DEFAULT 0.00"
+            )
+        )
+
+    result = await connection.execute(text("PRAGMA table_info(payroll_run_lines)"))
+    line_columns = {row[1] for row in result.fetchall()}
+    if not line_columns:
+        return
+    additions = {
+        "taxable_pay": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN taxable_pay NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "paye_tax": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN paye_tax NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "tax_code": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN tax_code VARCHAR(10) "
+            "NOT NULL DEFAULT '1257L'"
+        ),
+        "tax_basis": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN tax_basis VARCHAR(20) "
+            "NOT NULL DEFAULT 'cumulative'"
+        ),
+        "tax_allowance": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN tax_allowance NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "tax_due_to_date": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN tax_due_to_date NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "tax_paid_to_date": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN tax_paid_to_date NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+    }
+    for column, statement in additions.items():
+        if column not in line_columns:
+            await connection.execute(text(statement))
