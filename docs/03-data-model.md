@@ -8,7 +8,8 @@ models needed before the payroll calculation engine begins.
 ```text
 tenants
   |-- employees
-  |     `-- employment_contracts
+  |     |-- employment_contracts
+  |     `-- tax_code_history
   |-- pay_periods
   |     `-- pay_runs
   |          |-- payroll_run_lines
@@ -18,6 +19,7 @@ tenants
   |
 roles -- role_permissions -- permissions
 
+paye_tax_year_references provide global PAYE bands and rates.
 idempotency_keys store safe create responses per route.
 audit_logs remain append-only for operational evidence.
 ```
@@ -189,8 +191,9 @@ Calculated payroll run aggregate for a pay period.
 
 ### `payroll_run_lines`
 
-Employee-level calculation results for a pay run. M3 stores base salary,
-additional earnings, deductions and net pay. PAYE and NI fields arrive in M4-M5.
+Employee-level calculation results for a pay run. M4 stores base salary,
+additional earnings, taxable pay, PAYE tax, tax code, tax basis, tax allowance,
+tax due to date, tax paid to date, deductions and net pay. NI fields arrive in M5.
 
 ### `payroll_line_items`
 
@@ -202,10 +205,33 @@ Append-only hash-chain evidence for calculated pay runs. Each entry stores a
 canonical payload hash, previous hash and entry hash. The M3 Postgres migration
 adds a trigger that rejects updates and deletes against ledger entries.
 
-## 10. Upcoming Entities
+## 10. Milestone 4 PAYE
+
+### `paye_tax_year_references`
+
+Global reference table for UK PAYE rates and bands. M4 seeds the 2026 to 2027
+tax year with the standard personal allowance, basic/higher/additional rates
+and the emergency tax code.
+
+### `tax_code_history`
+
+Tenant-scoped employee tax-code state. Each row records tax code, tax basis
+(`cumulative` or `non_cumulative`), state (`active`, `pending`, `superseded`),
+source, optional HMRC notice reference and effective date range. Creating a new
+tax-code row closes overlapping prior rows, giving payroll runs an auditable
+point-in-time tax-code lookup for the payment date.
+
+### M4 payroll tax columns
+
+`pay_runs.total_paye_tax` stores the aggregate PAYE deduction. Each
+`payroll_run_lines` row stores `taxable_pay`, `paye_tax`, `tax_code`,
+`tax_basis`, `tax_allowance`, `tax_due_to_date` and `tax_paid_to_date`. The
+PAYE deduction is also written as a `PAYE` line item so immutable ledger payloads
+carry employee-level tax evidence.
+
+## 11. Upcoming Entities
 
 - `payslips`
-- `tax_code_history`
 - `ni_reference_data`
 - `statutory_payments`
 - `pension_schemes`

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from app.core.paye import TAX_CODE_TREATMENTS as TAX_CODE_TREATMENTS
+
 DEFAULT_TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
 DEFAULT_TENANT = {
     "id": DEFAULT_TENANT_ID,
