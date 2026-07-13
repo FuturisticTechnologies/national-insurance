@@ -29,8 +29,14 @@ and statutory payment is anchored to HMRC rules for the relevant tax year.
 | `K####` | Negative allowance | Reverse adjustment, capped by HMRC rules |
 | `####L M1/W1/X` | Non-cumulative emergency treatment | Period-only calculation |
 
-Current implementation validates tax-code format at the schema layer. PAYE
-behaviour lands with the calculation engine in M4.
+Milestone 4 stores tax-code history and applies PAYE behaviour in the payroll
+engine for the common UK codes above. The engine resolves the active code on the
+payment date, records the tax basis, and writes PAYE evidence to the pay-run
+line items and immutable ledger payload.
+
+M4 uses the 2026 to 2027 GOV.UK UK-wide rates and bands for the seeded PAYE
+reference data. Scottish and Welsh-specific prefixes remain out of scope until
+a later devolved reference-data expansion.
 
 ## 3. NI Categories
 

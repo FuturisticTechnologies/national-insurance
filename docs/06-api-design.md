@@ -42,7 +42,9 @@ Collections are lowercase plural nouns. Filters live in query string.
 | `POST` | `/api/v1/pay-runs` | Calculate and persist a payroll run |
 | `GET` | `/api/v1/pay-runs/{pay_run_id}` | Fetch one payroll run with lines and ledger |
 | `GET` | `/api/v1/pay-runs/{pay_run_id}/ledger` | Fetch immutable ledger entries for a run |
-| `GET` | `/api/v1/framework` | Pay frequencies, contract types, NI categories, roles and permissions |
+| `GET` | `/api/v1/tax-code-history` | List employee tax-code history |
+| `POST` | `/api/v1/tax-code-history` | Record an employee tax-code change |
+| `GET` | `/api/v1/framework` | Pay frequencies, contract types, NI categories, tax-code treatments, roles and permissions |
 
 Interactive documentation is available at `/docs` and `/redoc`.
 
@@ -141,6 +143,22 @@ development tenant and generates an employee number.
   ]
 }
 ```
+
+### Record Tax-Code Change
+
+```json
+{
+  "employee_id": "00000000-0000-4000-8000-000000000999",
+  "tax_code": "1257L M1",
+  "source": "hmrc_notice",
+  "notice_reference": "P9X-2026-0001",
+  "effective_from": "2026-07-01"
+}
+```
+
+The API normalises emergency suffixes such as `M1`, `W1` and `X`, infers the
+tax basis when it is omitted, and closes any overlapping previous tax-code
+history for the employee.
 
 ## 7. Errors
 

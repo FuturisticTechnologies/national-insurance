@@ -7,10 +7,10 @@ payments, pension auto-enrolment and UK GDPR.
 
 ## Status
 
-**Milestone 3 - Basic Payroll Engine**
-(1 Jun 2026 - 30 Jun 2026)
+**Milestone 4 - PAYE Tax Calculations**
+(1 Jul 2026 - 31 Jul 2026)
 
-Milestone 3 extends the tenant, employee and framework foundation with:
+Milestone 4 extends the tenant, employee and payroll engine foundation with:
 
 - Employer tenants with seeded Snovasys/Futuristic default tenant.
 - Tenant-scoped employees with employee numbers, NI category and employment status.
@@ -25,11 +25,20 @@ Milestone 3 extends the tenant, employee and framework foundation with:
   gross pay, total deductions and net pay.
 - Employee-level payroll run lines, line items and immutable hash-chain ledger
   evidence for each calculated run.
+- PAYE tax-year reference data for the 2026 to 2027 UK tax year.
+- Tax-code history with active, pending and superseded states for HMRC notices.
+- PAYE calculations for standard allowance codes, BR, D0, D1, NT, 0T, emergency
+  W1/M1/X basis and K-codes with the 50% pre-tax pay cap.
+- Cumulative year-to-date PAYE calculation using previous run taxable pay and tax
+  already deducted in the same tax year.
+- Payroll run evidence now includes taxable pay, tax code, tax basis, PAYE tax,
+  tax allowance, tax due to date and tax paid to date.
 - Security headers for CSP, HSTS in production, frame protection, content sniffing
   protection and CSRF bootstrap/guard.
 - Alembic migration `20260501_0002` with strict Postgres row-level security
-  policies and forced tenant isolation, plus migration `20260601_0003` for M3
-  payroll tables and append-only ledger protection.
+  policies and forced tenant isolation, migration `20260601_0003` for M3 payroll
+  tables and append-only ledger protection, and migration `20260701_0004` for
+  PAYE reference data, tax-code history and M4 payroll tax fields.
 
 See [`docs/`](./docs) for requirements, architecture, data model, HMRC compliance
 notes, security/GDPR posture, API design and deployment guidance.
