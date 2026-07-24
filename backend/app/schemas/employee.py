@@ -7,19 +7,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.core.paye import normalize_tax_code
 from app.core.payroll_framework import NI_CATEGORY_CODES
 
 # Format: 2 letters, 6 digits, 1 letter — e.g. AB123456C.
 # Real HMRC rules exclude certain prefixes; enforced at service layer later.
 _NI_RE = re.compile(r"^[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]$")
-
-# Simplified UK tax code pattern covering common PAYE codes:
-# 1257L, 1257M/N/T, BR, D0, D1, NT, 0T, 1257X, and K-prefix codes.
-_TAX_CODE_RE = re.compile(
-    r"^(BR|D0|D1|NT|0T|K[0-9]{1,4}|[0-9]{1,4}([LMNT]|X)?)$",
-    re.IGNORECASE,
-)
-
 
 class EmployeeBase(BaseModel):
     tenant_id: UUID | None = None
@@ -49,10 +42,7 @@ class EmployeeBase(BaseModel):
     def _normalize_tax_code(cls, v: str) -> str:
         if not isinstance(v, str):
             raise TypeError("Tax code must be a string")
-        cleaned = v.strip().upper()
-        if not _TAX_CODE_RE.fullmatch(cleaned):
-            raise ValueError("Invalid UK tax code")
-        return cleaned
+        return normalize_tax_code(v)
 
     @field_validator("ni_category", mode="before")
     @classmethod
