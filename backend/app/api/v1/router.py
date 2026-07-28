@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     health,
     meta,
     pay_runs,
+    tax_codes,
     tenants,
 )
 
@@ -26,4 +27,5 @@ api_router.include_router(
     tags=["employment-contracts"],
 )
 api_router.include_router(pay_runs.router, prefix="/pay-runs", tags=["pay-runs"])
+api_router.include_router(tax_codes.router, prefix="/tax-code-history", tags=["tax-code-history"])
 api_router.include_router(framework.router, prefix="/framework", tags=["framework"])
