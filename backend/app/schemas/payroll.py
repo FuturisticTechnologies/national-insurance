@@ -107,6 +107,13 @@ class PayrollRunLineRead(BaseModel):
     base_salary: Decimal
     additional_earnings: Decimal
     gross_pay: Decimal
+    taxable_pay: Decimal
+    paye_tax: Decimal
+    tax_code: str
+    tax_basis: str
+    tax_allowance: Decimal
+    tax_due_to_date: Decimal
+    tax_paid_to_date: Decimal
     total_deductions: Decimal
     net_pay: Decimal
     currency: str
@@ -135,6 +142,7 @@ class PayRunSummaryRead(BaseModel):
     status: str
     employee_count: int
     gross_earnings: Decimal
+    total_paye_tax: Decimal
     total_deductions: Decimal
     net_pay: Decimal
     currency: str
