@@ -1,20 +1,28 @@
-"""Milestone 3 basic payroll calculation engine."""
+"""Milestone 4 payroll calculation engine with PAYE income tax."""
 from __future__ import annotations
 
 import json
 from collections import defaultdict
-from datetime import UTC, datetime
-from decimal import ROUND_HALF_UP, Decimal
+from datetime import UTC, date, datetime
+from decimal import Decimal
 from hashlib import sha256
 from uuid import UUID
 
 from fastapi import HTTPException, status
-from sqlalchemy import desc, or_, select, text
+from sqlalchemy import desc, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.paye import (
+    PayeReference,
+    calculate_paye,
+    default_paye_reference,
+    infer_tax_basis,
+    money,
+)
 from app.core.payroll_framework import PAY_FREQUENCIES
 from app.models.employee import Employee
 from app.models.employment import EmploymentContract
+from app.models.paye import PayeTaxYearReference, TaxCodeHistory
 from app.models.payroll import (
     PayPeriod,
     PayrollLedgerEntry,
@@ -24,12 +32,11 @@ from app.models.payroll import (
 )
 from app.schemas.payroll import PayrollAdjustmentCreate, PayRunCreate
 
-CALCULATION_VERSION = "m3-basic-v1"
-MONEY = Decimal("0.01")
+CALCULATION_VERSION = "m4-paye-v1"
 
 
 def _money(value: Decimal) -> Decimal:
-    return value.quantize(MONEY, rounding=ROUND_HALF_UP)
+    return money(value)
 
 
 def _periods_per_year(pay_frequency: str) -> Decimal:
@@ -92,19 +99,24 @@ async def calculate_and_persist_pay_run(
     lines: list[PayrollRunLine] = []
     line_items: list[PayrollLineItem] = []
     periods = _periods_per_year(payload.pay_frequency)
+    paye_reference = await _paye_reference(db, payload.tax_year)
 
     total_gross = Decimal("0.00")
+    total_paye_tax = Decimal("0.00")
     total_deductions = Decimal("0.00")
     total_net = Decimal("0.00")
     for employee, contract in eligible_rows:
         employee_adjustments = adjustments.get(employee.id, [])
-        line, items = _calculate_employee_line(
+        line, items = await _calculate_employee_line(
+            db,
             pay_run.id,
             tenant_id,
+            payload,
             employee,
             contract,
             periods,
             employee_adjustments,
+            paye_reference,
         )
         db.add(line)
         await db.flush()
@@ -114,11 +126,13 @@ async def calculate_and_persist_pay_run(
         lines.append(line)
         line_items.extend(items)
         total_gross += line.gross_pay
+        total_paye_tax += line.paye_tax
         total_deductions += line.total_deductions
         total_net += line.net_pay
 
     pay_run.employee_count = len(lines)
     pay_run.gross_earnings = _money(total_gross)
+    pay_run.total_paye_tax = _money(total_paye_tax)
     pay_run.total_deductions = _money(total_deductions)
     pay_run.net_pay = _money(total_net)
     await db.flush()
@@ -234,13 +248,16 @@ def _ensure_adjustments_match_eligible_employees(
         )
 
 
-def _calculate_employee_line(
+async def _calculate_employee_line(
+    db: AsyncSession,
     pay_run_id: UUID,
     tenant_id: UUID,
+    payload: PayRunCreate,
     employee: Employee,
     contract: EmploymentContract,
     periods_per_year: Decimal,
     adjustments: list[PayrollAdjustmentCreate],
+    paye_reference: PayeReference,
 ) -> tuple[PayrollRunLine, list[PayrollLineItem]]:
     annual_salary = contract.annual_salary or Decimal("0.00")
     base_salary = _money(annual_salary / periods_per_year)
@@ -261,11 +278,57 @@ def _calculate_employee_line(
         )
     )
     gross = _money(base_salary + earnings)
-    net = _money(gross - deductions)
+    taxable_pay = _money(
+        max(
+            Decimal("0.00"),
+            base_salary
+            + sum(
+                (
+                    adjustment.amount
+                    for adjustment in adjustments
+                    if adjustment.item_type == "earning" and adjustment.taxable
+                ),
+                Decimal("0.00"),
+            )
+            - sum(
+                (
+                    adjustment.amount
+                    for adjustment in adjustments
+                    if adjustment.item_type == "deduction" and adjustment.taxable
+                ),
+                Decimal("0.00"),
+            ),
+        )
+    )
+    tax_state = await _tax_code_for_employee(
+        db,
+        tenant_id,
+        employee,
+        payload.payment_date,
+    )
+    previous_taxable_pay_ytd, previous_paye_tax_ytd = await _previous_paye_ytd(
+        db,
+        tenant_id,
+        employee.id,
+        payload,
+    )
+    paye = calculate_paye(
+        gross_pay=gross,
+        taxable_pay=taxable_pay,
+        tax_code=tax_state["tax_code"],
+        tax_basis=tax_state["tax_basis"],
+        pay_frequency=payload.pay_frequency,
+        period_number=payload.period_number,
+        previous_taxable_pay_ytd=previous_taxable_pay_ytd,
+        previous_paye_tax_ytd=previous_paye_tax_ytd,
+        reference=paye_reference,
+    )
+    total_deductions = _money(deductions + paye.paye_tax)
+    net = _money(gross - total_deductions)
     if net < Decimal("0.00"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Deductions cannot exceed gross pay in the M3 basic engine",
+            detail="Deductions and PAYE cannot exceed gross pay in the M4 PAYE engine",
         )
 
     line = PayrollRunLine(
@@ -278,7 +341,14 @@ def _calculate_employee_line(
         base_salary=base_salary,
         additional_earnings=earnings,
         gross_pay=gross,
-        total_deductions=deductions,
+        taxable_pay=paye.taxable_pay,
+        paye_tax=paye.paye_tax,
+        tax_code=paye.tax_code,
+        tax_basis=paye.tax_basis,
+        tax_allowance=paye.tax_allowance,
+        tax_due_to_date=paye.tax_due_to_date,
+        tax_paid_to_date=paye.tax_paid_to_date,
+        total_deductions=total_deductions,
         net_pay=net,
         currency=contract.currency,
     )
@@ -313,7 +383,106 @@ def _calculate_employee_line(
                 source="manual",
             )
         )
+    items.append(
+        PayrollLineItem(
+            tenant_id=tenant_id,
+            pay_run_id=pay_run_id,
+            pay_run_line_id=pay_run_id,
+            employee_id=employee.id,
+            item_type="deduction",
+            code="PAYE",
+            description="PAYE income tax",
+            amount=paye.paye_tax,
+            taxable=False,
+            pensionable=False,
+            source="paye",
+        )
+    )
     return line, items
+
+
+async def _paye_reference(db: AsyncSession, tax_year: int) -> PayeReference:
+    result = await db.execute(
+        select(PayeTaxYearReference).where(
+            PayeTaxYearReference.tax_year == tax_year,
+            PayeTaxYearReference.region == "uk",
+        )
+    )
+    reference = result.scalar_one_or_none()
+    if reference is None:
+        return default_paye_reference(tax_year)
+    return PayeReference(
+        tax_year=reference.tax_year,
+        personal_allowance=reference.personal_allowance,
+        basic_rate_limit=reference.basic_rate_limit,
+        higher_rate_limit=reference.higher_rate_limit,
+        basic_rate=reference.basic_rate,
+        higher_rate=reference.higher_rate,
+        additional_rate=reference.additional_rate,
+        emergency_tax_code=reference.emergency_tax_code,
+        source=reference.source,
+    )
+
+
+async def _tax_code_for_employee(
+    db: AsyncSession,
+    tenant_id: UUID,
+    employee: Employee,
+    payment_date: date,
+) -> dict[str, str]:
+    result = await db.execute(
+        select(TaxCodeHistory)
+        .where(
+            TaxCodeHistory.tenant_id == tenant_id,
+            TaxCodeHistory.employee_id == employee.id,
+            TaxCodeHistory.effective_from <= payment_date,
+            or_(
+                TaxCodeHistory.effective_to.is_(None),
+                TaxCodeHistory.effective_to >= payment_date,
+            ),
+        )
+        .order_by(TaxCodeHistory.effective_from.desc(), TaxCodeHistory.created_at.desc())
+        .limit(1)
+    )
+    history = result.scalar_one_or_none()
+    if history is not None:
+        return {
+            "tax_code": history.tax_code,
+            "tax_basis": history.tax_basis,
+        }
+    return {
+        "tax_code": employee.tax_code,
+        "tax_basis": infer_tax_basis(employee.tax_code),
+    }
+
+
+async def _previous_paye_ytd(
+    db: AsyncSession,
+    tenant_id: UUID,
+    employee_id: UUID,
+    payload: PayRunCreate,
+) -> tuple[Decimal, Decimal]:
+    result = await db.execute(
+        select(
+            func.coalesce(func.sum(PayrollRunLine.taxable_pay), Decimal("0.00")),
+            func.coalesce(func.sum(PayrollRunLine.paye_tax), Decimal("0.00")),
+        )
+        .join(PayrollRun, PayrollRun.id == PayrollRunLine.pay_run_id)
+        .join(PayPeriod, PayPeriod.id == PayrollRun.pay_period_id)
+        .where(
+            PayrollRunLine.tenant_id == tenant_id,
+            PayrollRunLine.employee_id == employee_id,
+            PayPeriod.tenant_id == tenant_id,
+            PayPeriod.tax_year == payload.tax_year,
+            PayPeriod.pay_frequency == payload.pay_frequency,
+            PayPeriod.period_number < payload.period_number,
+        )
+    )
+    previous_taxable_pay, previous_paye_tax = result.one()
+    return (
+        _money(Decimal(str(previous_taxable_pay or "0.00"))),
+        _money(Decimal(str(previous_paye_tax or "0.00"))),
+    )
 
 
 async def _append_ledger_entry(
@@ -407,6 +576,7 @@ def _ledger_payload(
         "totals": {
             "employee_count": pay_run.employee_count,
             "gross_earnings": str(pay_run.gross_earnings),
+            "total_paye_tax": str(pay_run.total_paye_tax),
             "total_deductions": str(pay_run.total_deductions),
             "net_pay": str(pay_run.net_pay),
             "currency": pay_run.currency,
@@ -420,6 +590,13 @@ def _ledger_payload(
                 "base_salary": str(line.base_salary),
                 "additional_earnings": str(line.additional_earnings),
                 "gross_pay": str(line.gross_pay),
+                "taxable_pay": str(line.taxable_pay),
+                "paye_tax": str(line.paye_tax),
+                "tax_code": line.tax_code,
+                "tax_basis": line.tax_basis,
+                "tax_allowance": str(line.tax_allowance),
+                "tax_due_to_date": str(line.tax_due_to_date),
+                "tax_paid_to_date": str(line.tax_paid_to_date),
                 "total_deductions": str(line.total_deductions),
                 "net_pay": str(line.net_pay),
                 "items": [
