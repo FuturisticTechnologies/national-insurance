@@ -60,6 +60,12 @@ export interface CatalogItem {
   label: string;
 }
 
+export interface TaxCodeTreatment {
+  code: string;
+  label: string;
+  description: string;
+}
+
 export interface RoleCatalogItem {
   code: string;
   name: string;
@@ -75,6 +81,7 @@ export interface PayrollFramework {
   pay_frequencies: PayFrequency[];
   contract_types: CatalogItem[];
   ni_categories: CatalogItem[];
+  tax_code_treatments: TaxCodeTreatment[];
   roles: RoleCatalogItem[];
   permissions: PermissionCatalogItem[];
 }
@@ -87,6 +94,31 @@ export interface PayrollAdjustment {
   amount: string;
   taxable?: boolean;
   pensionable?: boolean;
+}
+
+export interface TaxCodeHistoryCreate {
+  employee_id: string;
+  tax_code: string;
+  tax_basis?: 'cumulative' | 'non_cumulative';
+  source?: 'manual' | 'hmrc_notice' | 'employee_create' | 'p45' | 'p46';
+  notice_reference?: string | null;
+  effective_from: string;
+}
+
+export interface TaxCodeHistory {
+  id: string;
+  tenant_id: string;
+  employee_id: string;
+  tax_code: string;
+  tax_basis: 'cumulative' | 'non_cumulative';
+  status: string;
+  source: string;
+  notice_reference: string | null;
+  effective_from: string;
+  effective_to: string | null;
+  created_by_user_id: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface PayRunCreate {
@@ -134,6 +166,13 @@ export interface PayRunLine {
   base_salary: string;
   additional_earnings: string;
   gross_pay: string;
+  taxable_pay: string;
+  paye_tax: string;
+  tax_code: string;
+  tax_basis: string;
+  tax_allowance: string;
+  tax_due_to_date: string;
+  tax_paid_to_date: string;
   total_deductions: string;
   net_pay: string;
   currency: string;
@@ -158,6 +197,7 @@ export interface PayRunSummary {
   status: string;
   employee_count: number;
   gross_earnings: string;
+  total_paye_tax: string;
   total_deductions: string;
   net_pay: string;
   currency: string;
@@ -211,6 +251,20 @@ export class ApiService {
 
   getPayRun(id: string): Observable<PayRun> {
     return this.http.get<PayRun>(`${this.base}/pay-runs/${id}`);
+  }
+
+  listTaxCodeHistory(employeeId?: string): Observable<TaxCodeHistory[]> {
+    const suffix = employeeId ? `?employee_id=${employeeId}` : '';
+    return this.http.get<TaxCodeHistory[]>(`${this.base}/tax-code-history${suffix}`);
+  }
+
+  createTaxCodeHistory(
+    payload: TaxCodeHistoryCreate,
+    idempotencyKey: string,
+  ): Observable<TaxCodeHistory> {
+    return this.http.post<TaxCodeHistory>(`${this.base}/tax-code-history`, payload, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
   }
 
   createPayRun(payload: PayRunCreate, idempotencyKey: string): Observable<PayRun> {

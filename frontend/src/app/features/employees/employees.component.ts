@@ -13,7 +13,7 @@ import { ApiService, Employee } from '../../core/services/api.service';
       <header>
         <h1>Employees</h1>
         <p class="pf-muted">
-          Milestone 2 employee structure with tenant scope, employee number and NI category.
+          Employee records with tenant scope, NI category and PAYE tax-code state.
         </p>
       </header>
 
