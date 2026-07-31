@@ -82,7 +82,7 @@ def test_milestone_reports_m3(client: TestClient) -> None:
     response = client.get("/api/v1/meta/milestone")
     assert response.status_code == 200
     body = response.json()
-    assert body["milestone"] == "3"
+    assert body["milestone"] == "4"
     assert body["status"] == "complete"
 
 
@@ -110,6 +110,7 @@ def test_pay_run_calculates_earnings_deductions_and_ledger(
     assert body["status"] == "calculated"
     assert body["employee_count"] == 1
     assert Decimal(str(body["gross_earnings"])) == Decimal("5450.00")
+    assert Decimal(str(body["total_paye_tax"])) == Decimal("0.00")
     assert Decimal(str(body["total_deductions"])) == Decimal("100.00")
     assert Decimal(str(body["net_pay"])) == Decimal("5350.00")
     assert body["ledger_entry_hash"]
@@ -120,7 +121,13 @@ def test_pay_run_calculates_earnings_deductions_and_ledger(
     assert line["employee_id"] == employee["id"]
     assert Decimal(str(line["base_salary"])) == Decimal("5200.00")
     assert Decimal(str(line["additional_earnings"])) == Decimal("250.00")
-    assert {item["code"] for item in line["items"]} == {"BASIC", "BONUS", "ADVANCE"}
+    assert Decimal(str(line["paye_tax"])) == Decimal("0.00")
+    assert {item["code"] for item in line["items"]} == {
+        "BASIC",
+        "BONUS",
+        "ADVANCE",
+        "PAYE",
+    }
 
     replay = client.post(
         "/api/v1/pay-runs",
