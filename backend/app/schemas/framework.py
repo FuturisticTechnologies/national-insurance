@@ -16,6 +16,12 @@ class CatalogItem(BaseModel):
     label: str
 
 
+class TaxCodeTreatment(BaseModel):
+    code: str
+    label: str
+    description: str
+
+
 class RoleCatalogItem(BaseModel):
     code: str
     name: str
@@ -31,5 +37,6 @@ class PayrollFrameworkRead(BaseModel):
     pay_frequencies: list[PayFrequency]
     contract_types: list[CatalogItem]
     ni_categories: list[CatalogItem]
+    tax_code_treatments: list[TaxCodeTreatment]
     roles: list[RoleCatalogItem]
     permissions: list[PermissionCatalogItem]

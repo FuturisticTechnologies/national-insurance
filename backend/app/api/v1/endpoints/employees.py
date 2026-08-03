@@ -12,9 +12,11 @@ from app.core.idempotency import (
     complete_idempotency_reservation,
     lookup_idempotency_key,
 )
+from app.core.paye import infer_tax_basis
 from app.core.rbac import AccessContext, require_permission
 from app.core.tenancy import resolve_tenant_id
 from app.models.employee import Employee
+from app.models.paye import TaxCodeHistory
 from app.schemas.employee import EmployeeCreate, EmployeeRead
 
 router = APIRouter()
@@ -90,6 +92,19 @@ async def create_employee(
     db.add(employee)
     try:
         await db.flush()
+        db.add(
+            TaxCodeHistory(
+                tenant_id=tenant_id,
+                employee_id=employee.id,
+                tax_code=employee.tax_code,
+                tax_basis=infer_tax_basis(employee.tax_code),
+                status="active",
+                source="employee_create",
+                effective_from=employee.employment_start_date,
+                context={"seeded_from_employee_record": True},
+                created_by_user_id=access.user.id,
+            )
+        )
         await db.refresh(employee)
         response = EmployeeRead.model_validate(employee)
 

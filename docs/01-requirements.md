@@ -112,7 +112,31 @@ legislation.
 - HMRC RTI submissions, which land in M6-M7.
 - Payslip PDF rendering, which lands in M10.
 
-## 10. Acceptance Criteria for Milestone 2
+## 10. Delivered in Milestone 4
+
+- PAYE tax-year reference data for the 2026 to 2027 UK tax year.
+- Tax-code history with active, pending and superseded states.
+- PAYE treatment for `1257L`/numeric allowance codes, `BR`, `D0`, `D1`, `NT`,
+  `0T`, emergency `W1`/`M1`/`X` basis and K-codes.
+- Cumulative PAYE calculation using previous taxable pay and PAYE already paid
+  in the same tax year.
+- Non-cumulative period-only PAYE calculation for emergency and flat-rate codes.
+- K-code negative allowance handling with the 50% pre-tax pay cap.
+- Employee-level PAYE evidence on payroll run lines and PAYE line items in the
+  immutable ledger payload.
+- RBAC-protected `/api/v1/tax-code-history` API for employee tax-code changes.
+- Angular payroll run view showing PAYE totals, taxable pay and tax-code basis.
+
+## 11. Out of Scope for Milestone 4
+
+- National Insurance calculations, which land in M5.
+- HMRC RTI submissions, which land in M6-M7.
+- Scottish/Welsh devolved PAYE bands beyond validating common tax-code formats.
+- Personal allowance tapering and tax refunds, which require deeper HMRC
+  reconciliation state in later payroll-hardening work.
+- Payslip PDF rendering, which lands in M10.
+
+## 12. Acceptance Criteria for Milestone 2
 
 1. `alembic upgrade head` creates M2 tables and applies tenant-scoped employee changes.
 2. `GET /api/v1/meta/milestone` reports milestone `2` with status `complete`.
@@ -125,7 +149,7 @@ legislation.
 9. Security headers are present on API responses.
 10. Backend tests and frontend production build pass.
 
-## 11. Acceptance Criteria for Milestone 3
+## 13. Acceptance Criteria for Milestone 3
 
 1. `alembic upgrade head` creates M3 payroll period, run, line item and ledger tables.
 2. `GET /api/v1/meta/milestone` reports milestone `3` with status `complete`.
@@ -136,4 +160,17 @@ legislation.
 7. Pay run totals equal the aggregate of employee-level run lines.
 8. Each calculated run writes an immutable hash-chain ledger entry.
 9. Repeating a pay-run create request with the same `Idempotency-Key` returns the original response.
+10. Backend tests, backend lint and frontend production build pass.
+
+## 14. Acceptance Criteria for Milestone 4
+
+1. `alembic upgrade head` creates M4 PAYE reference, tax-code history and payroll tax fields.
+2. `GET /api/v1/meta/milestone` reports milestone `4` with status `complete`.
+3. Creating an employee seeds initial tax-code history from the employee record.
+4. `POST /api/v1/tax-code-history` records a tax-code change and supersedes overlapping prior history.
+5. PAYE calculations apply BR, D0, D1, NT, 0T, numeric allowance and K-code treatments.
+6. Emergency `W1`/`M1`/`X` tax codes calculate on a non-cumulative period-only basis.
+7. Cumulative tax codes use prior period taxable pay and PAYE already deducted in the same tax year.
+8. K-code PAYE deductions are capped at 50% of pre-tax pay.
+9. Pay-run responses and ledger payloads expose taxable pay, tax code, tax basis and PAYE evidence.
 10. Backend tests, backend lint and frontend production build pass.

@@ -24,7 +24,7 @@ FastAPI API
         |-- routing and validation
         |-- auth and RBAC schema
         |-- tenant-aware payroll framework
-        |-- basic payroll calculation engine
+        |-- payroll and PAYE calculation engine
         |-- security headers and request IDs
         |
         v
@@ -70,6 +70,8 @@ background jobs.
   and tenant row-level security policies.
 - `20260601_0003` creates pay periods, payroll runs, line items and immutable
   payroll ledger entries.
+- `20260701_0004` creates PAYE tax-year reference data, employee tax-code
+  history and payroll tax evidence fields.
 - Monetary values use fixed-precision `NUMERIC`, never floats.
 
 ### 3.4 Cache and Queue - Redis 7
@@ -94,8 +96,9 @@ auditable request/response records.
    performs ORM reads/writes.
 6. Create endpoints reserve an idempotency row before the resource write and
    complete it in the same transaction.
-7. Pay-run creation invokes the M3 calculation engine, persists employee lines
-   and appends hash-chain ledger evidence.
+7. Pay-run creation invokes the M4 calculation engine, resolves tax-code state
+   for the payment date, calculates PAYE, persists employee lines and appends
+   hash-chain ledger evidence.
 8. Pydantic response models serialise the result.
 
 ## 5. Deployment Topology

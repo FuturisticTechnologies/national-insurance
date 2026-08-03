@@ -72,6 +72,9 @@ class PayrollRun(UUIDPkMixin, TimestampMixin, Base):
     net_pay: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, default=Decimal("0.00")
     )
+    total_paye_tax: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="GBP")
     calculation_version: Mapped[str] = mapped_column(
         String(40), nullable=False, default="m3-basic-v1"
@@ -118,6 +121,25 @@ class PayrollRunLine(UUIDPkMixin, TimestampMixin, Base):
         Numeric(14, 2), nullable=False, default=Decimal("0.00")
     )
     gross_pay: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    taxable_pay: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    paye_tax: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    tax_code: Mapped[str] = mapped_column(String(10), nullable=False, default="1257L")
+    tax_basis: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="cumulative"
+    )
+    tax_allowance: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    tax_due_to_date: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    tax_paid_to_date: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, default=Decimal("0.00")
     )
     total_deductions: Mapped[Decimal] = mapped_column(

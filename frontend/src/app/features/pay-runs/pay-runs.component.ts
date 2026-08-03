@@ -24,7 +24,7 @@ type AdjustmentForm = FormGroup<{
       <header class="pf-page__header">
         <div>
           <h1>Payroll runs</h1>
-          <p class="pf-muted">Milestone 3 earnings, deductions and ledger-backed pay runs.</p>
+          <p class="pf-muted">Milestone 4 PAYE tax, deductions and ledger-backed pay runs.</p>
         </div>
       </header>
 
@@ -157,6 +157,10 @@ type AdjustmentForm = FormGroup<{
                 <strong>{{ money(run.gross_earnings, run.currency) }}</strong>
               </div>
               <div>
+                <span>PAYE</span>
+                <strong>{{ money(run.total_paye_tax, run.currency) }}</strong>
+              </div>
+              <div>
                 <span>Deductions</span>
                 <strong>{{ money(run.total_deductions, run.currency) }}</strong>
               </div>
@@ -193,6 +197,7 @@ type AdjustmentForm = FormGroup<{
                   <th>Status</th>
                   <th>Employees</th>
                   <th>Gross</th>
+                  <th>PAYE</th>
                   <th>Deductions</th>
                   <th>Net</th>
                   <th>Ledger</th>
@@ -206,6 +211,7 @@ type AdjustmentForm = FormGroup<{
                     <td>{{ run.status }}</td>
                     <td>{{ run.employee_count }}</td>
                     <td>{{ money(run.gross_earnings, run.currency) }}</td>
+                    <td>{{ money(run.total_paye_tax, run.currency) }}</td>
                     <td>{{ money(run.total_deductions, run.currency) }}</td>
                     <td>{{ money(run.net_pay, run.currency) }}</td>
                     <td><code>{{ shortHash(run.ledger_entry_hash) }}</code></td>
@@ -237,6 +243,9 @@ type AdjustmentForm = FormGroup<{
                   <th>Employee</th>
                   <th>Base</th>
                   <th>Extra</th>
+                  <th>Tax code</th>
+                  <th>Taxable</th>
+                  <th>PAYE</th>
                   <th>Deductions</th>
                   <th>Net</th>
                   <th>Line items</th>
@@ -248,6 +257,12 @@ type AdjustmentForm = FormGroup<{
                     <td>{{ line.employee_name }} <code>{{ line.employee_number }}</code></td>
                     <td>{{ money(line.base_salary, line.currency) }}</td>
                     <td>{{ money(line.additional_earnings, line.currency) }}</td>
+                    <td>
+                      <code>{{ line.tax_code }}</code>
+                      <span class="pf-basis">{{ basisLabel(line.tax_basis) }}</span>
+                    </td>
+                    <td>{{ money(line.taxable_pay, line.currency) }}</td>
+                    <td>{{ money(line.paye_tax, line.currency) }}</td>
                     <td>{{ money(line.total_deductions, line.currency) }}</td>
                     <td>{{ money(line.net_pay, line.currency) }}</td>
                     <td>
@@ -474,7 +489,7 @@ type AdjustmentForm = FormGroup<{
 
       .pf-totals {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(4, 1fr);
         gap: 10px;
         margin-bottom: 16px;
 
@@ -519,7 +534,7 @@ type AdjustmentForm = FormGroup<{
       }
 
       .pf-table {
-        min-width: 940px;
+        min-width: 1120px;
         width: 100%;
         border-collapse: collapse;
 
@@ -562,6 +577,13 @@ type AdjustmentForm = FormGroup<{
         border-color: rgba(185, 28, 28, 0.22);
         background: #fef2f2;
         color: #b91c1c;
+      }
+
+      .pf-basis {
+        display: block;
+        margin-top: 4px;
+        color: var(--pf-color-ink-muted);
+        font-size: 11px;
       }
 
       @media (max-width: 980px) {
@@ -709,6 +731,10 @@ export class PayRunsComponent implements OnInit {
 
   shortHash(value: string | null): string {
     return value ? `${value.slice(0, 10)}...` : '-';
+  }
+
+  basisLabel(value: string): string {
+    return value === 'non_cumulative' ? 'W1/M1' : 'Cumulative';
   }
 
   selectRun(id: string): void {
