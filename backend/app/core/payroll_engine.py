@@ -1,4 +1,4 @@
-"""Milestone 4 payroll calculation engine with PAYE income tax."""
+"""Milestone 5 payroll calculation engine with PAYE and National Insurance."""
 from __future__ import annotations
 
 import json
@@ -12,6 +12,11 @@ from fastapi import HTTPException, status
 from sqlalchemy import desc, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.ni import (
+    NationalInsuranceReference,
+    calculate_national_insurance,
+    default_ni_reference,
+)
 from app.core.paye import (
     PayeReference,
     calculate_paye,
@@ -22,6 +27,7 @@ from app.core.paye import (
 from app.core.payroll_framework import PAY_FREQUENCIES
 from app.models.employee import Employee
 from app.models.employment import EmploymentContract
+from app.models.ni import NationalInsuranceTaxYearReference
 from app.models.paye import PayeTaxYearReference, TaxCodeHistory
 from app.models.payroll import (
     PayPeriod,
@@ -32,7 +38,7 @@ from app.models.payroll import (
 )
 from app.schemas.payroll import PayrollAdjustmentCreate, PayRunCreate
 
-CALCULATION_VERSION = "m4-paye-v1"
+CALCULATION_VERSION = "m5-ni-v1"
 
 
 def _money(value: Decimal) -> Decimal:
@@ -100,9 +106,12 @@ async def calculate_and_persist_pay_run(
     line_items: list[PayrollLineItem] = []
     periods = _periods_per_year(payload.pay_frequency)
     paye_reference = await _paye_reference(db, payload.tax_year)
+    ni_reference = await _ni_reference(db, payload.tax_year)
 
     total_gross = Decimal("0.00")
     total_paye_tax = Decimal("0.00")
+    total_employee_ni = Decimal("0.00")
+    total_employer_ni = Decimal("0.00")
     total_deductions = Decimal("0.00")
     total_net = Decimal("0.00")
     for employee, contract in eligible_rows:
@@ -117,6 +126,7 @@ async def calculate_and_persist_pay_run(
             periods,
             employee_adjustments,
             paye_reference,
+            ni_reference,
         )
         db.add(line)
         await db.flush()
@@ -127,14 +137,19 @@ async def calculate_and_persist_pay_run(
         line_items.extend(items)
         total_gross += line.gross_pay
         total_paye_tax += line.paye_tax
+        total_employee_ni += line.employee_ni
+        total_employer_ni += line.employer_ni
         total_deductions += line.total_deductions
         total_net += line.net_pay
 
     pay_run.employee_count = len(lines)
     pay_run.gross_earnings = _money(total_gross)
     pay_run.total_paye_tax = _money(total_paye_tax)
+    pay_run.total_employee_ni = _money(total_employee_ni)
+    pay_run.total_employer_ni = _money(total_employer_ni)
     pay_run.total_deductions = _money(total_deductions)
     pay_run.net_pay = _money(total_net)
+    pay_run.employer_payroll_cost = _money(total_gross + total_employer_ni)
     await db.flush()
 
     ledger_entry = await _append_ledger_entry(
@@ -258,6 +273,7 @@ async def _calculate_employee_line(
     periods_per_year: Decimal,
     adjustments: list[PayrollAdjustmentCreate],
     paye_reference: PayeReference,
+    ni_reference: NationalInsuranceReference,
 ) -> tuple[PayrollRunLine, list[PayrollLineItem]]:
     annual_salary = contract.annual_salary or Decimal("0.00")
     base_salary = _money(annual_salary / periods_per_year)
@@ -278,6 +294,20 @@ async def _calculate_employee_line(
         )
     )
     gross = _money(base_salary + earnings)
+    niable_pay = _money(
+        max(
+            Decimal("0.00"),
+            base_salary
+            + sum(
+                (
+                    adjustment.amount
+                    for adjustment in adjustments
+                    if adjustment.item_type == "earning" and adjustment.niable
+                ),
+                Decimal("0.00"),
+            ),
+        )
+    )
     taxable_pay = _money(
         max(
             Decimal("0.00"),
@@ -323,12 +353,32 @@ async def _calculate_employee_line(
         previous_paye_tax_ytd=previous_paye_tax_ytd,
         reference=paye_reference,
     )
-    total_deductions = _money(deductions + paye.paye_tax)
+    previous_niable_pay_ytd, previous_employee_ni_ytd, previous_employer_ni_ytd = (
+        await _previous_ni_ytd(
+            db,
+            tenant_id,
+            employee.id,
+            payload,
+        )
+    )
+    national_insurance = calculate_national_insurance(
+        niable_pay=niable_pay,
+        ni_category=employee.ni_category,
+        pay_frequency=payload.pay_frequency,
+        period_number=payload.period_number,
+        previous_niable_pay_ytd=previous_niable_pay_ytd,
+        previous_employee_ni_ytd=previous_employee_ni_ytd,
+        previous_employer_ni_ytd=previous_employer_ni_ytd,
+        is_director=employee.is_director,
+        director_ni_method=employee.director_ni_method,
+        reference=ni_reference,
+    )
+    total_deductions = _money(deductions + paye.paye_tax + national_insurance.employee_ni)
     net = _money(gross - total_deductions)
     if net < Decimal("0.00"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Deductions and PAYE cannot exceed gross pay in the M4 PAYE engine",
+            detail="Deductions, PAYE and employee NI cannot exceed gross pay",
         )
 
     line = PayrollRunLine(
@@ -348,6 +398,18 @@ async def _calculate_employee_line(
         tax_allowance=paye.tax_allowance,
         tax_due_to_date=paye.tax_due_to_date,
         tax_paid_to_date=paye.tax_paid_to_date,
+        ni_category=national_insurance.ni_category,
+        niable_pay=national_insurance.niable_pay,
+        employee_ni=national_insurance.employee_ni,
+        employer_ni=national_insurance.employer_ni,
+        ni_calculation_basis=national_insurance.calculation_basis,
+        ni_primary_threshold=national_insurance.primary_threshold,
+        ni_secondary_threshold=national_insurance.secondary_threshold,
+        ni_upper_earnings_limit=national_insurance.upper_earnings_limit,
+        employee_ni_due_to_date=national_insurance.employee_ni_due_to_date,
+        employee_ni_paid_to_date=national_insurance.employee_ni_paid_to_date,
+        employer_ni_due_to_date=national_insurance.employer_ni_due_to_date,
+        employer_ni_paid_to_date=national_insurance.employer_ni_paid_to_date,
         total_deductions=total_deductions,
         net_pay=net,
         currency=contract.currency,
@@ -364,6 +426,7 @@ async def _calculate_employee_line(
             amount=base_salary,
             taxable=True,
             pensionable=True,
+            niable=True,
             source="contract",
         )
     ]
@@ -380,6 +443,7 @@ async def _calculate_employee_line(
                 amount=_money(adjustment.amount),
                 taxable=adjustment.taxable,
                 pensionable=adjustment.pensionable,
+                niable=adjustment.niable,
                 source="manual",
             )
         )
@@ -395,7 +459,40 @@ async def _calculate_employee_line(
             amount=paye.paye_tax,
             taxable=False,
             pensionable=False,
+            niable=False,
             source="paye",
+        )
+    )
+    items.append(
+        PayrollLineItem(
+            tenant_id=tenant_id,
+            pay_run_id=pay_run_id,
+            pay_run_line_id=pay_run_id,
+            employee_id=employee.id,
+            item_type="deduction",
+            code="EE_NI",
+            description="Employee National Insurance",
+            amount=national_insurance.employee_ni,
+            taxable=False,
+            pensionable=False,
+            niable=False,
+            source="national_insurance",
+        )
+    )
+    items.append(
+        PayrollLineItem(
+            tenant_id=tenant_id,
+            pay_run_id=pay_run_id,
+            pay_run_line_id=pay_run_id,
+            employee_id=employee.id,
+            item_type="employer_contribution",
+            code="ER_NI",
+            description="Employer National Insurance",
+            amount=national_insurance.employer_ni,
+            taxable=False,
+            pensionable=False,
+            niable=False,
+            source="national_insurance",
         )
     )
     return line, items
@@ -420,6 +517,38 @@ async def _paye_reference(db: AsyncSession, tax_year: int) -> PayeReference:
         higher_rate=reference.higher_rate,
         additional_rate=reference.additional_rate,
         emergency_tax_code=reference.emergency_tax_code,
+        source=reference.source,
+    )
+
+
+async def _ni_reference(db: AsyncSession, tax_year: int) -> NationalInsuranceReference:
+    result = await db.execute(
+        select(NationalInsuranceTaxYearReference).where(
+            NationalInsuranceTaxYearReference.tax_year == tax_year,
+            NationalInsuranceTaxYearReference.region == "uk",
+        )
+    )
+    reference = result.scalar_one_or_none()
+    if reference is None:
+        return default_ni_reference(tax_year)
+    return NationalInsuranceReference(
+        tax_year=reference.tax_year,
+        lower_earnings_limit=reference.lower_earnings_limit,
+        primary_threshold=reference.primary_threshold,
+        secondary_threshold=reference.secondary_threshold,
+        freeport_upper_secondary_threshold=reference.freeport_upper_secondary_threshold,
+        investment_zone_upper_secondary_threshold=(
+            reference.investment_zone_upper_secondary_threshold
+        ),
+        upper_secondary_threshold=reference.upper_secondary_threshold,
+        apprentice_upper_secondary_threshold=reference.apprentice_upper_secondary_threshold,
+        veterans_upper_secondary_threshold=reference.veterans_upper_secondary_threshold,
+        upper_earnings_limit=reference.upper_earnings_limit,
+        employee_main_rate=reference.employee_main_rate,
+        employee_reduced_rate=reference.employee_reduced_rate,
+        employee_deferred_rate=reference.employee_deferred_rate,
+        employee_additional_rate=reference.employee_additional_rate,
+        employer_rate=reference.employer_rate,
         source=reference.source,
     )
 
@@ -482,6 +611,37 @@ async def _previous_paye_ytd(
     return (
         _money(Decimal(str(previous_taxable_pay or "0.00"))),
         _money(Decimal(str(previous_paye_tax or "0.00"))),
+    )
+
+
+async def _previous_ni_ytd(
+    db: AsyncSession,
+    tenant_id: UUID,
+    employee_id: UUID,
+    payload: PayRunCreate,
+) -> tuple[Decimal, Decimal, Decimal]:
+    result = await db.execute(
+        select(
+            func.coalesce(func.sum(PayrollRunLine.niable_pay), Decimal("0.00")),
+            func.coalesce(func.sum(PayrollRunLine.employee_ni), Decimal("0.00")),
+            func.coalesce(func.sum(PayrollRunLine.employer_ni), Decimal("0.00")),
+        )
+        .join(PayrollRun, PayrollRun.id == PayrollRunLine.pay_run_id)
+        .join(PayPeriod, PayPeriod.id == PayrollRun.pay_period_id)
+        .where(
+            PayrollRunLine.tenant_id == tenant_id,
+            PayrollRunLine.employee_id == employee_id,
+            PayPeriod.tenant_id == tenant_id,
+            PayPeriod.tax_year == payload.tax_year,
+            PayPeriod.pay_frequency == payload.pay_frequency,
+            PayPeriod.period_number < payload.period_number,
+        )
+    )
+    previous_niable_pay, previous_employee_ni, previous_employer_ni = result.one()
+    return (
+        _money(Decimal(str(previous_niable_pay or "0.00"))),
+        _money(Decimal(str(previous_employee_ni or "0.00"))),
+        _money(Decimal(str(previous_employer_ni or "0.00"))),
     )
 
 
@@ -577,8 +737,11 @@ def _ledger_payload(
             "employee_count": pay_run.employee_count,
             "gross_earnings": str(pay_run.gross_earnings),
             "total_paye_tax": str(pay_run.total_paye_tax),
+            "total_employee_ni": str(pay_run.total_employee_ni),
+            "total_employer_ni": str(pay_run.total_employer_ni),
             "total_deductions": str(pay_run.total_deductions),
             "net_pay": str(pay_run.net_pay),
+            "employer_payroll_cost": str(pay_run.employer_payroll_cost),
             "currency": pay_run.currency,
         },
         "lines": [
@@ -597,6 +760,18 @@ def _ledger_payload(
                 "tax_allowance": str(line.tax_allowance),
                 "tax_due_to_date": str(line.tax_due_to_date),
                 "tax_paid_to_date": str(line.tax_paid_to_date),
+                "ni_category": line.ni_category,
+                "niable_pay": str(line.niable_pay),
+                "employee_ni": str(line.employee_ni),
+                "employer_ni": str(line.employer_ni),
+                "ni_calculation_basis": line.ni_calculation_basis,
+                "ni_primary_threshold": str(line.ni_primary_threshold),
+                "ni_secondary_threshold": str(line.ni_secondary_threshold),
+                "ni_upper_earnings_limit": str(line.ni_upper_earnings_limit),
+                "employee_ni_due_to_date": str(line.employee_ni_due_to_date),
+                "employee_ni_paid_to_date": str(line.employee_ni_paid_to_date),
+                "employer_ni_due_to_date": str(line.employer_ni_due_to_date),
+                "employer_ni_paid_to_date": str(line.employer_ni_paid_to_date),
                 "total_deductions": str(line.total_deductions),
                 "net_pay": str(line.net_pay),
                 "items": [
@@ -607,6 +782,7 @@ def _ledger_payload(
                         "amount": str(item.amount),
                         "taxable": item.taxable,
                         "pensionable": item.pensionable,
+                        "niable": item.niable,
                         "source": item.source,
                     }
                     for item in items_by_employee[line.employee_id]
