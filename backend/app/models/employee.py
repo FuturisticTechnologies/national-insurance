@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
-from sqlalchemy import Date, ForeignKey, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDPkMixin
@@ -49,6 +49,11 @@ class Employee(UUIDPkMixin, TimestampMixin, Base):
     # Tax codes: 1257L, BR, D0, NT, etc. - free-form 2-10 chars for now.
     tax_code: Mapped[str] = mapped_column(String(10), nullable=False, default="1257L")
     ni_category: Mapped[str] = mapped_column(String(1), nullable=False, default="A")
+    is_director: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    director_ni_method: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="annual"
+    )
+    director_appointment_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     # ---------- Employment ----------
     employment_start_date: Mapped[date] = mapped_column(Date, nullable=False)

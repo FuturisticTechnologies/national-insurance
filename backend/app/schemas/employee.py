@@ -5,8 +5,9 @@ import re
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.core.ni import normalize_director_ni_method
 from app.core.paye import normalize_tax_code
 from app.core.payroll_framework import NI_CATEGORY_CODES
 
@@ -23,6 +24,9 @@ class EmployeeBase(BaseModel):
     national_insurance_number: str = Field(min_length=9, max_length=9)
     tax_code: str = Field(default="1257L", min_length=2, max_length=10)
     ni_category: str = Field(default="A", min_length=1, max_length=1)
+    is_director: bool = False
+    director_ni_method: str = Field(default="annual", max_length=20)
+    director_appointment_date: date | None = None
     employment_start_date: date
     employment_status: str = Field(default="active", max_length=20)
     job_title: str | None = Field(default=None, max_length=150)
@@ -53,6 +57,19 @@ class EmployeeBase(BaseModel):
         if cleaned not in NI_CATEGORY_CODES:
             raise ValueError("Unsupported NI category")
         return cleaned
+
+    @field_validator("director_ni_method", mode="before")
+    @classmethod
+    def _normalize_director_ni_method(cls, v: str | None) -> str:
+        return normalize_director_ni_method(v)
+
+    @model_validator(mode="after")
+    def _director_state_is_consistent(self) -> EmployeeBase:
+        if not self.is_director:
+            self.director_appointment_date = None
+        elif self.director_appointment_date is None:
+            self.director_appointment_date = self.employment_start_date
+        return self
 
 
 class EmployeeCreate(EmployeeBase):
