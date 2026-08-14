@@ -12,6 +12,7 @@ type AdjustmentForm = FormGroup<{
   amount: FormControl<string>;
   taxable: FormControl<boolean>;
   pensionable: FormControl<boolean>;
+  niable: FormControl<boolean>;
 }>;
 
 @Component({
@@ -24,7 +25,7 @@ type AdjustmentForm = FormGroup<{
       <header class="pf-page__header">
         <div>
           <h1>Payroll runs</h1>
-          <p class="pf-muted">Milestone 4 PAYE tax, deductions and ledger-backed pay runs.</p>
+          <p class="pf-muted">Milestone 5 PAYE, National Insurance and ledger-backed pay runs.</p>
         </div>
       </header>
 
@@ -127,6 +128,10 @@ type AdjustmentForm = FormGroup<{
                     <input type="checkbox" formControlName="pensionable" />
                     Pensionable
                   </label>
+                  <label class="pf-check">
+                    <input type="checkbox" formControlName="niable" />
+                    NIable
+                  </label>
                 </div>
                 <button
                   type="button"
@@ -161,12 +166,24 @@ type AdjustmentForm = FormGroup<{
                 <strong>{{ money(run.total_paye_tax, run.currency) }}</strong>
               </div>
               <div>
+                <span>Employee NI</span>
+                <strong>{{ money(run.total_employee_ni, run.currency) }}</strong>
+              </div>
+              <div>
+                <span>Employer NI</span>
+                <strong>{{ money(run.total_employer_ni, run.currency) }}</strong>
+              </div>
+              <div>
                 <span>Deductions</span>
                 <strong>{{ money(run.total_deductions, run.currency) }}</strong>
               </div>
               <div>
                 <span>Net pay</span>
                 <strong>{{ money(run.net_pay, run.currency) }}</strong>
+              </div>
+              <div>
+                <span>Employer cost</span>
+                <strong>{{ money(run.employer_payroll_cost, run.currency) }}</strong>
               </div>
             </div>
 
@@ -198,8 +215,11 @@ type AdjustmentForm = FormGroup<{
                   <th>Employees</th>
                   <th>Gross</th>
                   <th>PAYE</th>
+                  <th>Employee NI</th>
+                  <th>Employer NI</th>
                   <th>Deductions</th>
                   <th>Net</th>
+                  <th>Employer cost</th>
                   <th>Ledger</th>
                   <th>Evidence</th>
                 </tr>
@@ -212,8 +232,11 @@ type AdjustmentForm = FormGroup<{
                     <td>{{ run.employee_count }}</td>
                     <td>{{ money(run.gross_earnings, run.currency) }}</td>
                     <td>{{ money(run.total_paye_tax, run.currency) }}</td>
+                    <td>{{ money(run.total_employee_ni, run.currency) }}</td>
+                    <td>{{ money(run.total_employer_ni, run.currency) }}</td>
                     <td>{{ money(run.total_deductions, run.currency) }}</td>
                     <td>{{ money(run.net_pay, run.currency) }}</td>
+                    <td>{{ money(run.employer_payroll_cost, run.currency) }}</td>
                     <td><code>{{ shortHash(run.ledger_entry_hash) }}</code></td>
                     <td>
                       <button
@@ -246,6 +269,10 @@ type AdjustmentForm = FormGroup<{
                   <th>Tax code</th>
                   <th>Taxable</th>
                   <th>PAYE</th>
+                  <th>NI cat</th>
+                  <th>NIable</th>
+                  <th>Employee NI</th>
+                  <th>Employer NI</th>
                   <th>Deductions</th>
                   <th>Net</th>
                   <th>Line items</th>
@@ -263,6 +290,13 @@ type AdjustmentForm = FormGroup<{
                     </td>
                     <td>{{ money(line.taxable_pay, line.currency) }}</td>
                     <td>{{ money(line.paye_tax, line.currency) }}</td>
+                    <td>
+                      <code>{{ line.ni_category }}</code>
+                      <span class="pf-basis">{{ niBasisLabel(line.ni_calculation_basis) }}</span>
+                    </td>
+                    <td>{{ money(line.niable_pay, line.currency) }}</td>
+                    <td>{{ money(line.employee_ni, line.currency) }}</td>
+                    <td>{{ money(line.employer_ni, line.currency) }}</td>
                     <td>{{ money(line.total_deductions, line.currency) }}</td>
                     <td>{{ money(line.net_pay, line.currency) }}</td>
                     <td>
@@ -403,7 +437,7 @@ type AdjustmentForm = FormGroup<{
 
       .pf-adjustment-row {
         display: grid;
-        grid-template-columns: 1.2fr 110px 120px minmax(160px, 1fr) 120px 170px auto;
+        grid-template-columns: 1.2fr 110px 120px minmax(160px, 1fr) 120px 230px auto;
         gap: 10px;
         align-items: end;
         border: 1px solid var(--pf-color-border);
@@ -489,7 +523,7 @@ type AdjustmentForm = FormGroup<{
 
       .pf-totals {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(3, 1fr);
         gap: 10px;
         margin-bottom: 16px;
 
@@ -534,7 +568,7 @@ type AdjustmentForm = FormGroup<{
       }
 
       .pf-table {
-        min-width: 1120px;
+        min-width: 1320px;
         width: 100%;
         border-collapse: collapse;
 
@@ -675,6 +709,7 @@ export class PayRunsComponent implements OnInit {
         }),
         taxable: new FormControl(true, { nonNullable: true }),
         pensionable: new FormControl(true, { nonNullable: true }),
+        niable: new FormControl(true, { nonNullable: true }),
       }),
     );
   }
@@ -696,6 +731,7 @@ export class PayRunsComponent implements OnInit {
       amount: Number(adjustment.amount).toFixed(2),
       taxable: adjustment.taxable,
       pensionable: adjustment.pensionable,
+      niable: adjustment.niable,
     }));
     const payload: PayRunCreate = {
       tax_year: raw.tax_year,
@@ -735,6 +771,16 @@ export class PayRunsComponent implements OnInit {
 
   basisLabel(value: string): string {
     return value === 'non_cumulative' ? 'W1/M1' : 'Cumulative';
+  }
+
+  niBasisLabel(value: string): string {
+    const labels: Record<string, string> = {
+      period: 'Period',
+      director_annual: 'Director annual',
+      director_alternative_period: 'Director alt.',
+      director_alternative_final: 'Director final',
+    };
+    return labels[value] ?? value;
   }
 
   selectRun(id: string): void {

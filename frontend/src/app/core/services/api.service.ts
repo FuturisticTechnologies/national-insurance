@@ -27,6 +27,9 @@ export interface Employee {
   national_insurance_number: string;
   tax_code: string;
   ni_category: string;
+  is_director: boolean;
+  director_ni_method: string;
+  director_appointment_date: string | null;
   employment_start_date: string;
   employment_status: string;
   job_title: string | null;
@@ -94,6 +97,7 @@ export interface PayrollAdjustment {
   amount: string;
   taxable?: boolean;
   pensionable?: boolean;
+  niable?: boolean;
 }
 
 export interface TaxCodeHistoryCreate {
@@ -154,6 +158,7 @@ export interface PayrollLineItem {
   amount: string;
   taxable: boolean;
   pensionable: boolean;
+  niable: boolean;
   source: string;
 }
 
@@ -173,6 +178,18 @@ export interface PayRunLine {
   tax_allowance: string;
   tax_due_to_date: string;
   tax_paid_to_date: string;
+  ni_category: string;
+  niable_pay: string;
+  employee_ni: string;
+  employer_ni: string;
+  ni_calculation_basis: string;
+  ni_primary_threshold: string;
+  ni_secondary_threshold: string;
+  ni_upper_earnings_limit: string;
+  employee_ni_due_to_date: string;
+  employee_ni_paid_to_date: string;
+  employer_ni_due_to_date: string;
+  employer_ni_paid_to_date: string;
   total_deductions: string;
   net_pay: string;
   currency: string;
@@ -198,6 +215,9 @@ export interface PayRunSummary {
   employee_count: number;
   gross_earnings: string;
   total_paye_tax: string;
+  total_employee_ni: string;
+  total_employer_ni: string;
+  employer_payroll_cost: string;
   total_deductions: string;
   net_pay: string;
   currency: string;

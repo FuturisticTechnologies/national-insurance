@@ -41,7 +41,7 @@ import { AuthService } from './core/services/auth.service';
           @if (auth.authenticated()) {
             <button type="button" class="pf-logout" (click)="logout()">Sign out</button>
           }
-          <small>Milestone 3 - Jun&nbsp;2026</small>
+          <small>Milestone 5 - Aug&nbsp;2026</small>
         </footer>
       </aside>
 
