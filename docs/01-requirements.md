@@ -136,7 +136,33 @@ legislation.
   reconciliation state in later payroll-hardening work.
 - Payslip PDF rendering, which lands in M10.
 
-## 12. Acceptance Criteria for Milestone 2
+## 12. Delivered in Milestone 5
+
+- National Insurance tax-year reference data for the 2026 to 2027 UK tax year.
+- Expanded NI category catalog covering standard, reduced, deferred, under-21,
+  apprentice, veteran, Freeport, Investment Zone, pension-age and exempt cases.
+- Employee primary Class 1 NI and employer secondary Class 1 NI calculations.
+- Employer upper secondary threshold relief for qualifying under-21, apprentice,
+  veteran, Freeport and Investment Zone categories.
+- Director NI support for annual and alternative methods, including final-period
+  year-to-date true-up evidence.
+- Employee-level NI evidence on payroll run lines: NIable pay, category,
+  calculation basis, thresholds, due-to-date and paid-to-date values.
+- Employee NI and employer NI line items in the immutable ledger payload.
+- Payroll run totals for employee NI, employer NI and employer payroll cost.
+- Angular payroll run view showing PAYE, employee NI, employer NI, employer
+  cost, employee lines and historical run evidence.
+
+## 13. Out of Scope for Milestone 5
+
+- HMRC RTI FPS/EPS submissions, which land in M6-M7.
+- Devolved PAYE bands and advanced HMRC reconciliation workflows.
+- Pension auto-enrolment and statutory payment engines.
+- Payslip PDF rendering and employee self-service payslip access.
+- Annual reference-data ingestion pipeline; M5 seeds the 2026 to 2027 reference
+  year and keeps the schema ready for later years.
+
+## 14. Acceptance Criteria for Milestone 2
 
 1. `alembic upgrade head` creates M2 tables and applies tenant-scoped employee changes.
 2. `GET /api/v1/meta/milestone` reports milestone `2` with status `complete`.
@@ -149,7 +175,7 @@ legislation.
 9. Security headers are present on API responses.
 10. Backend tests and frontend production build pass.
 
-## 13. Acceptance Criteria for Milestone 3
+## 15. Acceptance Criteria for Milestone 3
 
 1. `alembic upgrade head` creates M3 payroll period, run, line item and ledger tables.
 2. `GET /api/v1/meta/milestone` reports milestone `3` with status `complete`.
@@ -162,7 +188,7 @@ legislation.
 9. Repeating a pay-run create request with the same `Idempotency-Key` returns the original response.
 10. Backend tests, backend lint and frontend production build pass.
 
-## 14. Acceptance Criteria for Milestone 4
+## 16. Acceptance Criteria for Milestone 4
 
 1. `alembic upgrade head` creates M4 PAYE reference, tax-code history and payroll tax fields.
 2. `GET /api/v1/meta/milestone` reports milestone `4` with status `complete`.
@@ -173,4 +199,23 @@ legislation.
 7. Cumulative tax codes use prior period taxable pay and PAYE already deducted in the same tax year.
 8. K-code PAYE deductions are capped at 50% of pre-tax pay.
 9. Pay-run responses and ledger payloads expose taxable pay, tax code, tax basis and PAYE evidence.
+10. Backend tests, backend lint and frontend production build pass.
+
+## 17. Acceptance Criteria for Milestone 5
+
+1. `alembic upgrade head` creates M5 NI reference data, employee director fields
+   and payroll NI evidence fields.
+2. `GET /api/v1/meta/milestone` reports milestone `5` with status `complete`.
+3. `GET /api/v1/framework` exposes the expanded HMRC NI category catalog.
+4. Employee create/read payloads support `is_director`, `director_ni_method` and
+   `director_appointment_date`.
+5. Pay-run calculation applies employee primary NI and employer secondary NI for
+   supported categories.
+6. Category C employees have no employee NI while employer NI remains applicable.
+7. Under-21, apprentice, veteran, Freeport and Investment Zone categories use
+   the correct upper secondary threshold treatment.
+8. Director annual and alternative methods record calculation basis and
+   due-to-date/paid-to-date evidence.
+9. Pay-run responses and ledger payloads expose NIable pay, employee NI,
+   employer NI, thresholds, due-to-date and paid-to-date values.
 10. Backend tests, backend lint and frontend production build pass.
