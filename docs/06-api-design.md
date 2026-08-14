@@ -89,6 +89,9 @@ Rules:
   "national_insurance_number": "AB123456C",
   "tax_code": "1257L",
   "ni_category": "A",
+  "is_director": false,
+  "director_ni_method": "annual",
+  "director_appointment_date": null,
   "employment_start_date": "2026-05-01",
   "job_title": "Payroll Officer"
 }
@@ -129,7 +132,9 @@ development tenant and generates an employee number.
       "item_type": "earning",
       "code": "BONUS",
       "description": "Monthly bonus",
-      "amount": "250.00"
+      "amount": "250.00",
+      "taxable": true,
+      "niable": true
     },
     {
       "employee_id": "00000000-0000-4000-8000-000000000999",
@@ -138,11 +143,18 @@ development tenant and generates an employee number.
       "description": "Salary advance repayment",
       "amount": "100.00",
       "taxable": false,
+      "niable": false,
       "pensionable": false
     }
   ]
 }
 ```
+
+The pay-run response includes run totals for gross earnings, total deductions,
+PAYE, employee NI, employer NI, employer payroll cost and net pay. Employee
+lines include taxable pay, PAYE evidence, NIable pay, NI category, NI
+calculation basis, thresholds, due-to-date and paid-to-date values. `GET
+/api/v1/pay-runs/{pay_run_id}` returns the same evidence for historical runs.
 
 ### Record Tax-Code Change
 

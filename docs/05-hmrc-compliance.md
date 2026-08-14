@@ -40,22 +40,52 @@ a later devolved reference-data expansion.
 
 ## 3. NI Categories
 
-Milestone 2 stores `ni_category` on employees and exposes category reference
-data through `/api/v1/framework`.
+Milestone 5 stores `ni_category` on employees, exposes category reference data
+through `/api/v1/framework`, and calculates Class 1 employee and employer
+National Insurance for the supported categories.
 
 | Category | Description |
 |---|---|
 | A | Standard employee |
 | B | Married women and widows reduced rate |
 | C | Employees over State Pension age |
+| D | Investment Zone deferment category |
+| E | Investment Zone married women/widows reduced rate |
+| F | Freeport standard category |
 | H | Apprentice under 25 |
+| I | Freeport married women/widows reduced rate |
 | J | Employee can defer National Insurance |
+| K | Investment Zone state pension age category |
+| L | Freeport deferment category |
 | M | Employee under 21 |
+| N | Investment Zone standard category |
+| S | Freeport state pension age category |
 | V | Veteran in first civilian job |
+| X | No employee or employer NI due |
 | Z | Employee under 21 can defer National Insurance |
 
-The M5 calculation milestone expands this into annual effective-dated NI
-reference data and contribution rules.
+M5 seeds the 2026 to 2027 annual reference data from GOV.UK Class 1 thresholds:
+lower earnings limit, primary threshold, secondary threshold, upper earnings
+limit, upper secondary thresholds and the relevant employee and employer rates.
+
+Calculation behavior:
+
+- NIable pay is the base salary plus manual earnings marked `niable`.
+- Employee primary NI is deducted from net pay and persisted as an `EE_NI` line
+  item.
+- Employer secondary NI is persisted as an `ER_NI` employer-contribution line
+  item and included in employer payroll cost.
+- Category C, K and S employees have no employee NI, but employer NI still
+  applies when the category has an employer basis.
+- Under-21, apprentice, veteran, Freeport and Investment Zone categories use the
+  applicable upper secondary threshold before employer NI starts.
+- Directors can use annual or alternative NI methods. The annual method
+  calculates against year-to-date annual thresholds each period; the alternative
+  method calculates period-by-period and true-ups in the final period.
+
+Every pay-run line records the NI category, calculation basis, NIable pay,
+thresholds, employee/employer due-to-date and paid-to-date values. The same
+evidence is copied to the immutable payroll ledger payload.
 
 ## 4. Pay Frequencies
 
