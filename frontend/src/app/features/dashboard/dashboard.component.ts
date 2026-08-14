@@ -20,7 +20,7 @@ import {
         <div>
           <h1>Payroll control room</h1>
           <p class="pf-muted">
-            UK-compliant payroll platform with Milestone 3 payroll calculations enabled.
+            UK-compliant payroll platform with PAYE and National Insurance calculations enabled.
           </p>
         </div>
       </header>
@@ -59,7 +59,7 @@ import {
         <article class="pf-card">
           <h3>Payroll runs</h3>
           <p class="pf-card__headline">{{ payRuns().length }} calculated</p>
-          <p class="pf-muted">Basic earnings, deductions, net pay and ledger evidence.</p>
+          <p class="pf-muted">PAYE, employee NI, employer NI, net pay and ledger evidence.</p>
         </article>
 
         <article class="pf-card">
