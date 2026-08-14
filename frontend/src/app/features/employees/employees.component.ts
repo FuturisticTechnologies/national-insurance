@@ -13,7 +13,7 @@ import { ApiService, Employee } from '../../core/services/api.service';
       <header>
         <h1>Employees</h1>
         <p class="pf-muted">
-          Employee records with tenant scope, NI category and PAYE tax-code state.
+          Employee records with tenant scope, NI category, director NI and PAYE state.
         </p>
       </header>
 
@@ -39,6 +39,7 @@ import { ApiService, Employee } from '../../core/services/api.service';
                 <th>Employee no.</th>
                 <th>NI</th>
                 <th>Tax</th>
+                <th>Director NI</th>
                 <th>Status</th>
                 <th>Start date</th>
                 <th>Role</th>
@@ -52,6 +53,13 @@ import { ApiService, Employee } from '../../core/services/api.service';
                   <td><code>{{ e.employee_number }}</code></td>
                   <td><code>{{ e.national_insurance_number }} / {{ e.ni_category }}</code></td>
                   <td><code>{{ e.tax_code }}</code></td>
+                  <td>
+                    @if (e.is_director) {
+                      {{ e.director_ni_method }} from {{ e.director_appointment_date }}
+                    } @else {
+                      -
+                    }
+                  </td>
                   <td>{{ e.employment_status }}</td>
                   <td>{{ e.employment_start_date }}</td>
                   <td>{{ e.job_title ?? '-' }}</td>
@@ -99,7 +107,7 @@ import { ApiService, Employee } from '../../core/services/api.service';
       }
 
       .pf-table {
-        min-width: 920px;
+        min-width: 1060px;
         width: 100%;
         border-collapse: collapse;
 
