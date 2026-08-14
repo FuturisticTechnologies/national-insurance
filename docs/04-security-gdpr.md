@@ -53,6 +53,9 @@
 - M4 tax-code history is tenant scoped, protected by RBAC and RLS, and every
   PAYE calculation writes point-in-time tax-code evidence into the immutable
   pay-run ledger payload.
+- M5 National Insurance calculations are tenant scoped and write category,
+  threshold, calculation-basis, due-to-date and paid-to-date evidence into the
+  immutable pay-run ledger payload.
 
 ### 2.5 Secrets
 
@@ -90,8 +93,8 @@ Data residency target: UK region or equivalent customer-approved hosting.
 | M2 | RBAC tables, RLS policies, CSP, HSTS, CSRF guard and idempotency |
 | M3 | Payroll run ledger integrity and tenant-scoped pay-run RLS |
 | M4 | PAYE tax-code history RLS and ledger-backed tax evidence |
-| M5 | SAST gates, secrets scanning and image scanning |
+| M5 | Ledger-backed National Insurance evidence and director NI audit trail |
 | M6-M7 | HMRC OAuth credentials in Vault and encrypted RTI envelopes |
 | M9 | SSO/OIDC and MFA for privileged roles |
-| M11 | Penetration test and remediation |
+| M11 | Penetration test, SAST gates, secrets scanning and image scanning |
 | M12 | Threat model review and disaster recovery exercise |
