@@ -27,6 +27,23 @@ def test_employee_create_happy_path() -> None:
     assert emp.national_insurance_number == "AB123456C"
     assert emp.tax_code == "1257L"
     assert emp.ni_category == "A"
+    assert emp.is_director is False
+    assert emp.director_ni_method == "annual"
+    assert emp.director_appointment_date is None
+
+
+def test_director_ni_method_is_normalised() -> None:
+    emp = EmployeeCreate(
+        **_payload(is_director=True, director_ni_method=" Alternative ")
+    )
+    assert emp.is_director is True
+    assert emp.director_ni_method == "alternative"
+    assert emp.director_appointment_date == date(2026, 4, 10)
+
+
+def test_director_ni_method_rejected_when_unknown() -> None:
+    with pytest.raises(ValidationError):
+        EmployeeCreate(**_payload(is_director=True, director_ni_method="monthly"))
 
 
 def test_ni_number_is_uppercased_and_stripped() -> None:
