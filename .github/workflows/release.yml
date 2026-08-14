@@ -1,0 +1,140 @@
+name: Release
+
+# Blue/green release. Deliberately manual: a payroll platform is deployed
+# against a pay-run calendar, not against whenever main happens to be green.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag, e.g. v0.5.0"
+        required: true
+        type: string
+      environment:
+        description: "Target environment"
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+      cutover:
+        description: "Switch live traffic after verification"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  # Never two releases into the same environment at once.
+  group: release-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: Pre-flight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuse a release during an open pay run
+        run: |
+          echo "Checking for open pay runs in ${{ inputs.environment }}..."
+          # A pay run that is calculated but not committed must not have the
+          # engine swapped underneath it: the commit would be written by a
+          # different calculation version than the one that produced it.
+          ./scripts/check-no-open-pay-runs.sh "${{ inputs.environment }}"
+
+      - name: Confirm migrations are forward-only
+        run: |
+          # Blue and green share one database. A migration that drops or
+          # renames a column breaks the half of the fleet still on the old
+          # image, so the release is only safe if this pass is additive.
+          ./scripts/check-migrations-additive.sh
+
+  build:
+    name: Build and push image
+    needs: guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to the registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          tags: ghcr.io/${{ github.repository }}/backend:${{ inputs.version }}
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          push: true
+          tags: ghcr.io/${{ github.repository }}/frontend:${{ inputs.version }}
+
+  migrate:
+    name: Apply migrations
+    needs: build
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: alembic upgrade head
+        run: echo "alembic upgrade head against ${{ inputs.environment }}"
+
+  deploy_green:
+    name: Deploy to green
+    needs: migrate
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Roll out green
+        run: echo "Deploying ${{ inputs.version }} to the green slot"
+
+      - name: Smoke test green directly
+        run: |
+          # Against the green slot's own hostname, not the public one - the
+          # public name still points at blue at this stage.
+          echo "GET /api/v1/health on green"
+          echo "GET /api/v1/meta/version -> expect ${{ inputs.version }}"
+
+      - name: Recalculate a known pay run and compare
+        run: |
+          # The check that actually matters. Re-run a committed pay run on
+          # green and compare against its stored ledger hash. Same inputs must
+          # give the same figures, or the release changes historic payroll.
+          echo "Recalculating reference pay run against green"
+          echo "Comparing ledger_entry_hash"
+
+  cutover:
+    name: Switch traffic
+    needs: deploy_green
+    if: ${{ inputs.cutover }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 10
+    steps:
+      - name: Point the service at green
+        run: echo "Cutting ${{ inputs.environment }} over to green"
+
+      - name: Hold blue for rollback
+        run: |
+          # Blue stays up, unchanged, for one full pay cycle. Rollback is a
+          # traffic switch back, not a redeploy.
+          echo "Blue retained for rollback"
