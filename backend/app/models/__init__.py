@@ -8,6 +8,7 @@ from app.models.base import Base  # noqa: F401
 from app.models.employee import Employee  # noqa: F401
 from app.models.employment import EmploymentContract  # noqa: F401
 from app.models.idempotency import IdempotencyKey  # noqa: F401
+from app.models.ni import NationalInsuranceTaxYearReference  # noqa: F401
 from app.models.paye import PayeTaxYearReference, TaxCodeHistory  # noqa: F401
 from app.models.payroll import (  # noqa: F401
     PayPeriod,
