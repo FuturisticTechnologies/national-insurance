@@ -68,7 +68,7 @@ def test_br_tax_code_history_applies_flat_basic_rate(
     client: TestClient,
     auth_headers: dict[str, str],
 ) -> None:
-    tax_year = 2040 + (uuid4().int % 30)
+    tax_year = 2041
     employee = _create_employee_with_contract(
         client,
         auth_headers,
@@ -100,8 +100,10 @@ def test_br_tax_code_history_applies_flat_basic_rate(
     line = body["lines"][0]
     assert Decimal(str(body["gross_earnings"])) == Decimal("3000.00")
     assert Decimal(str(body["total_paye_tax"])) == Decimal("600.00")
-    assert Decimal(str(body["total_deductions"])) == Decimal("600.00")
-    assert Decimal(str(body["net_pay"])) == Decimal("2400.00")
+    assert Decimal(str(body["total_employee_ni"])) == Decimal("156.16")
+    assert Decimal(str(body["total_employer_ni"])) == Decimal("387.45")
+    assert Decimal(str(body["total_deductions"])) == Decimal("756.16")
+    assert Decimal(str(body["net_pay"])) == Decimal("2243.84")
     assert line["tax_code"] == "BR"
     assert line["tax_basis"] == "non_cumulative"
     assert Decimal(str(line["paye_tax"])) == Decimal("600.00")
@@ -119,7 +121,7 @@ def test_cumulative_paye_uses_previous_period_ytd(
     client: TestClient,
     auth_headers: dict[str, str],
 ) -> None:
-    tax_year = 2075 + (uuid4().int % 20)
+    tax_year = 2042
     employee = _create_employee_with_contract(
         client,
         auth_headers,
@@ -160,7 +162,7 @@ def test_k_code_paye_is_capped_at_half_gross_pay(
     client: TestClient,
     auth_headers: dict[str, str],
 ) -> None:
-    tax_year = 2095 + (uuid4().int % 5)
+    tax_year = 2043
     employee = _create_employee_with_contract(
         client,
         auth_headers,
@@ -180,4 +182,5 @@ def test_k_code_paye_is_capped_at_half_gross_pay(
     assert Decimal(str(line["gross_pay"])) == Decimal("1000.00")
     assert Decimal(str(line["tax_allowance"])) == Decimal("-8333.33")
     assert Decimal(str(line["paye_tax"])) == Decimal("500.00")
+    assert Decimal(str(line["employee_ni"])) == Decimal("0.00")
     assert Decimal(str(line["net_pay"])) == Decimal("500.00")
