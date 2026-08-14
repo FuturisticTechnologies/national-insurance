@@ -80,6 +80,9 @@ def test_create_employee_persists_validated_record(
     assert created_body["tenant_id"]
     assert created_body["ni_category"] == "A"
     assert created_body["employment_status"] == "active"
+    assert created_body["is_director"] is False
+    assert created_body["director_ni_method"] == "annual"
+    assert created_body["director_appointment_date"] is None
 
     fetched = client.get(f"/api/v1/employees/{created_body['id']}", headers=auth_headers)
     assert fetched.status_code == 200

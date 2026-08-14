@@ -17,8 +17,8 @@ async def version() -> dict[str, str]:
 async def milestone() -> dict[str, str]:
     """Reflects the SOW milestone this build corresponds to."""
     return {
-        "milestone": "4",
-        "title": "PAYE Tax Calculations",
-        "period": "2026-07-01 / 2026-07-31",
+        "milestone": "5",
+        "title": "National Insurance Calculations",
+        "period": "2026-08-01 / 2026-08-31",
         "status": "complete",
     }
