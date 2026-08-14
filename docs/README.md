@@ -2,7 +2,8 @@
 
 The `docs/` directory contains the Milestone 1 foundation, Milestone 2 core
 payroll framework delivery, Milestone 3 basic payroll engine delivery and
-Milestone 4 PAYE tax calculation delivery:
+Milestone 4 PAYE tax calculation delivery, plus Milestone 5 National Insurance
+calculation delivery:
 requirements, architecture, tenant-aware data model, compliance posture, API
 design, deployment plan and milestone mapping.
 Every document targets a specific audience and can be read independently.
@@ -17,3 +18,4 @@ Every document targets a specific audience and can be read independently.
 | 06 | [API design](./06-api-design.md) | Frontend & integrator devs | REST conventions, auth, versioning |
 | 07 | [Deployment & environments](./07-deployment.md) | DevOps, SRE | CI/CD, envs, observability |
 | 08 | [Milestone plan](./08-milestone-plan.md) | PM, client | Milestones mapped to the SOW |
+| 09 | [Milestone 5 review](./09-milestone-5-review.md) | PM, client, payroll SMEs | M1-M5 delivery map and M5 competitor requirement trace |

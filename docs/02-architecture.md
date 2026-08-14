@@ -24,7 +24,7 @@ FastAPI API
         |-- routing and validation
         |-- auth and RBAC schema
         |-- tenant-aware payroll framework
-        |-- payroll and PAYE calculation engine
+        |-- payroll, PAYE and National Insurance calculation engine
         |-- security headers and request IDs
         |
         v
@@ -34,6 +34,7 @@ PostgreSQL 16
         |-- employment contracts
         |-- pay periods and pay runs
         |-- payroll ledger entries
+        |-- PAYE and National Insurance reference data
         |-- RBAC tables
         |-- audit logs
         |-- row-level security policies
@@ -72,6 +73,8 @@ background jobs.
   payroll ledger entries.
 - `20260701_0004` creates PAYE tax-year reference data, employee tax-code
   history and payroll tax evidence fields.
+- `20260801_0005` creates National Insurance tax-year reference data, employee
+  director NI fields and payroll NI evidence fields.
 - Monetary values use fixed-precision `NUMERIC`, never floats.
 
 ### 3.4 Cache and Queue - Redis 7
@@ -96,9 +99,9 @@ auditable request/response records.
    performs ORM reads/writes.
 6. Create endpoints reserve an idempotency row before the resource write and
    complete it in the same transaction.
-7. Pay-run creation invokes the M4 calculation engine, resolves tax-code state
-   for the payment date, calculates PAYE, persists employee lines and appends
-   hash-chain ledger evidence.
+7. Pay-run creation invokes the M5 calculation engine, resolves tax-code state
+   for the payment date, calculates PAYE and National Insurance, persists
+   employee lines and appends hash-chain ledger evidence.
 8. Pydantic response models serialise the result.
 
 ## 5. Deployment Topology
@@ -120,7 +123,7 @@ auditable request/response records.
 | Security headers | FastAPI middleware |
 | Idempotency | `idempotency_keys` table |
 | Tenant isolation | `tenant_id` plus Postgres RLS |
-| Payroll ledger | Append-only `payroll_ledger_entries` hash chain |
+| Payroll ledger | Append-only `payroll_ledger_entries` hash chain with PAYE and NI evidence |
 | Secrets | Vault or cloud KMS, never committed |
 | Metrics | Prometheus planned in M12 |
 | Tracing | OpenTelemetry planned in M12 |
