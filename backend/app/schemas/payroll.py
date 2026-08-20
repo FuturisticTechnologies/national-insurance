@@ -21,6 +21,7 @@ class PayrollAdjustmentCreate(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     taxable: bool = True
     pensionable: bool = True
+    niable: bool = True
 
     @field_validator("code", mode="before")
     @classmethod
@@ -93,6 +94,7 @@ class PayrollLineItemRead(BaseModel):
     amount: Decimal
     taxable: bool
     pensionable: bool
+    niable: bool
     source: str
 
 
@@ -114,6 +116,18 @@ class PayrollRunLineRead(BaseModel):
     tax_allowance: Decimal
     tax_due_to_date: Decimal
     tax_paid_to_date: Decimal
+    ni_category: str
+    niable_pay: Decimal
+    employee_ni: Decimal
+    employer_ni: Decimal
+    ni_calculation_basis: str
+    ni_primary_threshold: Decimal
+    ni_secondary_threshold: Decimal
+    ni_upper_earnings_limit: Decimal
+    employee_ni_due_to_date: Decimal
+    employee_ni_paid_to_date: Decimal
+    employer_ni_due_to_date: Decimal
+    employer_ni_paid_to_date: Decimal
     total_deductions: Decimal
     net_pay: Decimal
     currency: str
@@ -143,6 +157,9 @@ class PayRunSummaryRead(BaseModel):
     employee_count: int
     gross_earnings: Decimal
     total_paye_tax: Decimal
+    total_employee_ni: Decimal
+    total_employer_ni: Decimal
+    employer_payroll_cost: Decimal
     total_deductions: Decimal
     net_pay: Decimal
     currency: str

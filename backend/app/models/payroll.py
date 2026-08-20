@@ -75,6 +75,15 @@ class PayrollRun(UUIDPkMixin, TimestampMixin, Base):
     total_paye_tax: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, default=Decimal("0.00")
     )
+    total_employee_ni: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    total_employer_ni: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    employer_payroll_cost: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="GBP")
     calculation_version: Mapped[str] = mapped_column(
         String(40), nullable=False, default="m3-basic-v1"
@@ -142,6 +151,40 @@ class PayrollRunLine(UUIDPkMixin, TimestampMixin, Base):
     tax_paid_to_date: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, default=Decimal("0.00")
     )
+    ni_category: Mapped[str] = mapped_column(String(1), nullable=False, default="A")
+    niable_pay: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    employee_ni: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    employer_ni: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    ni_calculation_basis: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="period"
+    )
+    ni_primary_threshold: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    ni_secondary_threshold: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    ni_upper_earnings_limit: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    employee_ni_due_to_date: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    employee_ni_paid_to_date: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    employer_ni_due_to_date: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
+    employer_ni_paid_to_date: Mapped[Decimal] = mapped_column(
+        Numeric(14, 2), nullable=False, default=Decimal("0.00")
+    )
     total_deductions: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), nullable=False, default=Decimal("0.00")
     )
@@ -168,12 +211,13 @@ class PayrollLineItem(UUIDPkMixin, TimestampMixin, Base):
     employee_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("employees.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    item_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    item_type: Mapped[str] = mapped_column(String(32), nullable=False)
     code: Mapped[str] = mapped_column(String(40), nullable=False)
     description: Mapped[str] = mapped_column(String(255), nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     taxable: Mapped[bool] = mapped_column(nullable=False, default=True)
     pensionable: Mapped[bool] = mapped_column(nullable=False, default=True)
+    niable: Mapped[bool] = mapped_column(nullable=False, default=True)
     source: Mapped[str] = mapped_column(String(40), nullable=False, default="manual")
 
 

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
+from app.core.ni import NI_CATEGORIES as NI_CATEGORIES
+from app.core.ni import NI_CATEGORY_CODES as NI_CATEGORY_CODES
 from app.core.paye import TAX_CODE_TREATMENTS as TAX_CODE_TREATMENTS
 
 DEFAULT_TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
@@ -50,17 +52,6 @@ CONTRACT_TYPES = [
     {"code": "fixed_term", "label": "Fixed term"},
     {"code": "apprentice", "label": "Apprentice"},
     {"code": "casual", "label": "Casual"},
-]
-
-NI_CATEGORIES = [
-    {"code": "A", "label": "Standard employee"},
-    {"code": "B", "label": "Married women and widows reduced rate"},
-    {"code": "C", "label": "Employees over State Pension age"},
-    {"code": "H", "label": "Apprentice under 25"},
-    {"code": "J", "label": "Employee can defer National Insurance"},
-    {"code": "M", "label": "Employee under 21"},
-    {"code": "V", "label": "Veteran in first civilian job"},
-    {"code": "Z", "label": "Employee under 21 can defer National Insurance"},
 ]
 
 SYSTEM_ROLES = [
@@ -140,4 +131,3 @@ ROLE_PERMISSION_CODES = {
 
 PAY_FREQUENCY_CODES = {item["code"] for item in PAY_FREQUENCIES}
 CONTRACT_TYPE_CODES = {item["code"] for item in CONTRACT_TYPES}
-NI_CATEGORY_CODES = {item["code"] for item in NI_CATEGORIES}

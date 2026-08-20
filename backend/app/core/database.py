@@ -114,11 +114,14 @@ async def init_local_database() -> None:
                 await connection.run_sync(Base.metadata.create_all)
                 await _migrate_sqlite_m2(connection)
                 await _migrate_sqlite_m4(connection)
+                await _migrate_sqlite_m5(connection)
 
         async with AsyncSessionLocal() as session:
             from datetime import date
 
+            from app.core.ni import NI_TAX_YEAR_REFERENCES
             from app.core.paye import PAYE_TAX_YEAR_REFERENCES
+            from app.models.ni import NationalInsuranceTaxYearReference
             from app.models.paye import PayeTaxYearReference
             tenant = await session.get(Tenant, DEFAULT_TENANT_ID)
             if tenant is None:
@@ -192,6 +195,52 @@ async def init_local_database() -> None:
                             higher_rate=reference["higher_rate"],
                             additional_rate=reference["additional_rate"],
                             emergency_tax_code=reference["emergency_tax_code"],
+                            effective_from=date.fromisoformat(
+                                reference["effective_from"]
+                            ),
+                            effective_to=date.fromisoformat(reference["effective_to"]),
+                            source=reference["source"],
+                        )
+                    )
+
+            for reference in NI_TAX_YEAR_REFERENCES:
+                result = await session.execute(
+                    select(NationalInsuranceTaxYearReference).where(
+                        NationalInsuranceTaxYearReference.tax_year == reference["tax_year"],
+                        NationalInsuranceTaxYearReference.region == reference["region"],
+                    )
+                )
+                if result.scalar_one_or_none() is None:
+                    session.add(
+                        NationalInsuranceTaxYearReference(
+                            tax_year=reference["tax_year"],
+                            region=reference["region"],
+                            lower_earnings_limit=reference["lower_earnings_limit"],
+                            primary_threshold=reference["primary_threshold"],
+                            secondary_threshold=reference["secondary_threshold"],
+                            freeport_upper_secondary_threshold=reference[
+                                "freeport_upper_secondary_threshold"
+                            ],
+                            investment_zone_upper_secondary_threshold=reference[
+                                "investment_zone_upper_secondary_threshold"
+                            ],
+                            upper_secondary_threshold=reference[
+                                "upper_secondary_threshold"
+                            ],
+                            apprentice_upper_secondary_threshold=reference[
+                                "apprentice_upper_secondary_threshold"
+                            ],
+                            veterans_upper_secondary_threshold=reference[
+                                "veterans_upper_secondary_threshold"
+                            ],
+                            upper_earnings_limit=reference["upper_earnings_limit"],
+                            employee_main_rate=reference["employee_main_rate"],
+                            employee_reduced_rate=reference["employee_reduced_rate"],
+                            employee_deferred_rate=reference["employee_deferred_rate"],
+                            employee_additional_rate=reference[
+                                "employee_additional_rate"
+                            ],
+                            employer_rate=reference["employer_rate"],
                             effective_from=date.fromisoformat(
                                 reference["effective_from"]
                             ),
@@ -330,3 +379,110 @@ async def _migrate_sqlite_m4(connection) -> None:  # type: ignore[no-untyped-def
     for column, statement in additions.items():
         if column not in line_columns:
             await connection.execute(text(statement))
+
+
+async def _migrate_sqlite_m5(connection) -> None:  # type: ignore[no-untyped-def]
+    """Patch existing local SQLite payroll tables into the M5 NI shape."""
+    result = await connection.execute(text("PRAGMA table_info(employees)"))
+    employee_columns = {row[1] for row in result.fetchall()}
+    employee_additions = {
+        "is_director": (
+            "ALTER TABLE employees ADD COLUMN is_director BOOLEAN NOT NULL DEFAULT 0"
+        ),
+        "director_ni_method": (
+            "ALTER TABLE employees ADD COLUMN director_ni_method VARCHAR(20) "
+            "NOT NULL DEFAULT 'annual'"
+        ),
+        "director_appointment_date": (
+            "ALTER TABLE employees ADD COLUMN director_appointment_date DATE"
+        ),
+    }
+    for column, statement in employee_additions.items():
+        if employee_columns and column not in employee_columns:
+            await connection.execute(text(statement))
+
+    result = await connection.execute(text("PRAGMA table_info(pay_runs)"))
+    pay_run_columns = {row[1] for row in result.fetchall()}
+    pay_run_additions = {
+        "total_employee_ni": (
+            "ALTER TABLE pay_runs ADD COLUMN total_employee_ni NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "total_employer_ni": (
+            "ALTER TABLE pay_runs ADD COLUMN total_employer_ni NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "employer_payroll_cost": (
+            "ALTER TABLE pay_runs ADD COLUMN employer_payroll_cost NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+    }
+    for column, statement in pay_run_additions.items():
+        if pay_run_columns and column not in pay_run_columns:
+            await connection.execute(text(statement))
+
+    result = await connection.execute(text("PRAGMA table_info(payroll_run_lines)"))
+    line_columns = {row[1] for row in result.fetchall()}
+    line_additions = {
+        "ni_category": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN ni_category VARCHAR(1) "
+            "NOT NULL DEFAULT 'A'"
+        ),
+        "niable_pay": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN niable_pay NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "employee_ni": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN employee_ni NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "employer_ni": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN employer_ni NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "ni_calculation_basis": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN ni_calculation_basis VARCHAR(32) "
+            "NOT NULL DEFAULT 'period'"
+        ),
+        "ni_primary_threshold": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN ni_primary_threshold NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "ni_secondary_threshold": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN ni_secondary_threshold NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "ni_upper_earnings_limit": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN ni_upper_earnings_limit NUMERIC(14, 2) "
+            "NOT NULL DEFAULT 0.00"
+        ),
+        "employee_ni_due_to_date": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN employee_ni_due_to_date "
+            "NUMERIC(14, 2) NOT NULL DEFAULT 0.00"
+        ),
+        "employee_ni_paid_to_date": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN employee_ni_paid_to_date "
+            "NUMERIC(14, 2) NOT NULL DEFAULT 0.00"
+        ),
+        "employer_ni_due_to_date": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN employer_ni_due_to_date "
+            "NUMERIC(14, 2) NOT NULL DEFAULT 0.00"
+        ),
+        "employer_ni_paid_to_date": (
+            "ALTER TABLE payroll_run_lines ADD COLUMN employer_ni_paid_to_date "
+            "NUMERIC(14, 2) NOT NULL DEFAULT 0.00"
+        ),
+    }
+    for column, statement in line_additions.items():
+        if line_columns and column not in line_columns:
+            await connection.execute(text(statement))
+
+    result = await connection.execute(text("PRAGMA table_info(payroll_line_items)"))
+    item_columns = {row[1] for row in result.fetchall()}
+    if item_columns and "niable" not in item_columns:
+        await connection.execute(
+            text(
+                "ALTER TABLE payroll_line_items ADD COLUMN niable BOOLEAN "
+                "NOT NULL DEFAULT 1"
+            )
+        )

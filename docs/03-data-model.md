@@ -20,6 +20,7 @@ tenants
 roles -- role_permissions -- permissions
 
 paye_tax_year_references provide global PAYE bands and rates.
+national_insurance_tax_year_references provide global NI thresholds and rates.
 idempotency_keys store safe create responses per route.
 audit_logs remain append-only for operational evidence.
 ```
@@ -104,6 +105,9 @@ The payroll record for a person paid by an employer.
 | `national_insurance_number` | `varchar(9)` | Unique per tenant |
 | `tax_code` | `varchar(10)` | Default `1257L` |
 | `ni_category` | `varchar(1)` | Default `A` |
+| `is_director` | `boolean` | Enables director NI rules |
+| `director_ni_method` | `varchar(20)` | `annual` or `alternative`, default `annual` |
+| `director_appointment_date` | `date` | Nullable, defaults to start date for directors |
 | `employment_start_date` | `date` | Required |
 | `employment_status` | `varchar(20)` | Default `active` |
 | `job_title` | `varchar(150)` | Nullable |
@@ -191,9 +195,10 @@ Calculated payroll run aggregate for a pay period.
 
 ### `payroll_run_lines`
 
-Employee-level calculation results for a pay run. M4 stores base salary,
+Employee-level calculation results for a pay run. M5 stores base salary,
 additional earnings, taxable pay, PAYE tax, tax code, tax basis, tax allowance,
-tax due to date, tax paid to date, deductions and net pay. NI fields arrive in M5.
+tax due to date, tax paid to date, NIable pay, employee NI, employer NI,
+deductions and net pay.
 
 ### `payroll_line_items`
 
@@ -229,10 +234,30 @@ point-in-time tax-code lookup for the payment date.
 PAYE deduction is also written as a `PAYE` line item so immutable ledger payloads
 carry employee-level tax evidence.
 
-## 11. Upcoming Entities
+## 11. Milestone 5 National Insurance
+
+### `national_insurance_tax_year_references`
+
+Global reference table for UK Class 1 National Insurance thresholds and rates.
+M5 seeds the 2026 to 2027 tax year with lower earnings, primary, secondary,
+upper secondary and upper earnings thresholds plus employee and employer rates.
+
+### M5 payroll NI columns
+
+`pay_runs.total_employee_ni`, `pay_runs.total_employer_ni` and
+`pay_runs.employer_payroll_cost` store run-level NI and employer-cost totals.
+Each `payroll_run_lines` row stores `ni_category`, `niable_pay`, `employee_ni`,
+`employer_ni`, `ni_calculation_basis`, primary/secondary/upper thresholds and
+employee/employer due-to-date and paid-to-date evidence.
+
+`payroll_line_items.niable` records whether a manual earning contributes to
+NIable pay. Employee NI is written as `EE_NI` and employer NI as `ER_NI`, so the
+ledger payload carries both employee deduction evidence and employer liability
+evidence.
+
+## 12. Upcoming Entities
 
 - `payslips`
-- `ni_reference_data`
 - `statutory_payments`
 - `pension_schemes`
 - `rti_submissions`
