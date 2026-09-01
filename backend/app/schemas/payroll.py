@@ -53,8 +53,24 @@ class PayRunCreate(BaseModel):
     def _dates_and_selection_are_valid(self) -> PayRunCreate:
         if self.period_end < self.period_start:
             raise ValueError("period_end cannot be before period_start")
+        # The payment date drives the PAYE tax code lookup and the RTI filing
+        # deadline, so a date before the period even opened is a data-entry
+        # error rather than a legitimate early payment.
+        if self.payment_date < self.period_start:
+            raise ValueError("payment_date cannot be before period_start")
         if self.employee_ids == []:
             raise ValueError("employee_ids must be omitted or contain at least one employee")
+        # A repeated id would otherwise be silently de-duplicated by the
+        # eligibility query, so the run would quietly cover fewer people than
+        # the caller asked for.
+        if self.employee_ids is not None:
+            duplicates = {
+                employee_id
+                for employee_id in self.employee_ids
+                if self.employee_ids.count(employee_id) > 1
+            }
+            if duplicates:
+                raise ValueError("employee_ids cannot contain the same employee twice")
         periods_per_tax_year = next(
             item["periods_per_tax_year"]
             for item in PAY_FREQUENCIES
