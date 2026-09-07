@@ -203,16 +203,11 @@ jobs:
     env:
       ENVIRONMENT: ${{ inputs.environment || 'dev' }}
       PREFIX: ftpay
+      IMAGE_REPO: payroll-frontend
       AZURE_EXTENSION_USE_DYNAMIC_INSTALL: yes_without_prompt
 
     steps:
       - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
 
       - name: Sign in to Azure
         uses: azure/login@v2
@@ -221,10 +216,35 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-      # The production environment file points at a relative /api/v1, which
-      # works behind the nginx image and not on Static Web Apps, where the API
-      # is a different origin. Terraform puts this app's hostname in the API's
-      # CORS list, so the two agree.
+      - name: Resolve the environment
+        id: env
+        run: |
+          set -euo pipefail
+          RG="rg-${PREFIX}-${ENVIRONMENT}"
+          ACR=$(az acr list -g "$RG" --query "[0].loginServer" -o tsv)
+          APP=$(az containerapp list -g "$RG" \
+            --query "[?ends_with(name, '-frontend')].name | [0]" -o tsv)
+          if [ -z "$ACR" ] || [ -z "$APP" ]; then
+            echo "::error::Not found in $RG - acr='$ACR' app='$APP'."
+            exit 1
+          fi
+          {
+            echo "rg=$RG"
+            echo "acr=$ACR"
+            echo "app=$APP"
+            echo "tag=${GITHUB_SHA::12}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resource group : $RG"
+          echo "Registry       : $ACR"
+          echo "Container app  : $APP"
+
+      # The bundle is served by nginx from its own container app, so the API is
+      # a different origin and a relative /api/v1 would resolve to the front
+      # end. Terraform puts this app's hostname in the API's CORS list, so the
+      # two agree on the absolute URL.
+      #
+      # nginx.conf still proxies /api/ to the compose service name. That path is
+      # unused here and is left alone because local development depends on it.
       - name: Point the bundle at the API
         run: |
           set -euo pipefail
@@ -232,27 +252,69 @@ jobs:
             frontend/src/environments/environment.ts
           grep -n "apiBaseUrl" frontend/src/environments/environment.ts
 
-      - name: Build
-        working-directory: frontend
+      # Built in the registry, like the API. The Dockerfile's prod stage builds
+      # the Angular bundle and serves it from nginx, so the runner does not need
+      # node at all - and the image that ships is the one that was tested,
+      # rather than a bundle assembled separately on the runner.
+      - name: Build and push the front end image
         run: |
-          npm ci
-          npm run build
+          az acr build \
+            --registry "$(echo '${{ steps.env.outputs.acr }}' | cut -d. -f1)" \
+            --image "${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --image "${IMAGE_REPO}:${ENVIRONMENT}-latest" \
+            --target prod \
+            --file frontend/Dockerfile \
+            frontend
 
-      - name: Deploy to Static Web Apps
+      - name: Create the new revision
+        id: revision
         run: |
           set -euo pipefail
-          RG="rg-${PREFIX}-${ENVIRONMENT}"
-          SWA=$(az staticwebapp list -g "$RG" --query "[0].name" -o tsv)
-          if [ -z "$SWA" ]; then
-            echo "::error::No Static Web App in $RG."
-            exit 1
-          fi
-          TOKEN=$(az staticwebapp secrets list -g "$RG" -n "$SWA" \
-            --query "properties.apiKey" -o tsv)
-          npm install -g @azure/static-web-apps-cli
-          swa deploy frontend/dist/payroll-futuristic-frontend/browser \
-            --deployment-token "$TOKEN" --env production
-          HOST=$(az staticwebapp show -g "$RG" -n "$SWA" --query defaultHostname -o tsv)
+          az containerapp update \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --image "${{ steps.env.outputs.acr }}/${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --output none
+          REV=$(az containerapp revision list \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --query "sort_by([], &properties.createdTime)[-1].name" -o tsv)
+          echo "name=$REV" >> "$GITHUB_OUTPUT"
+          echo "New revision: $REV"
+
+      - name: Wait for it to report healthy
+        run: |
+          set -euo pipefail
+          RG="${{ steps.env.outputs.rg }}"
+          APP="${{ steps.env.outputs.app }}"
+          REV="${{ steps.revision.outputs.name }}"
+          for ATTEMPT in $(seq 1 30); do
+            RUNNING=$(az containerapp revision show -g "$RG" -n "$APP" --revision "$REV" \
+              --query "properties.runningState" -o tsv)
+            HEALTH=$(az containerapp revision show -g "$RG" -n "$APP" --revision "$REV" \
+              --query "properties.healthState" -o tsv)
+            echo "  attempt $ATTEMPT: running=$RUNNING health=$HEALTH"
+            if [ "$RUNNING" = "Running" ] && [ "$HEALTH" = "Healthy" ]; then
+              exit 0
+            fi
+            if [ "$RUNNING" = "Failed" ]; then
+              echo "::error::Revision failed to start. Traffic has not moved."
+              az containerapp logs show -g "$RG" -n "$APP" --revision "$REV" --tail 50 || true
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::Revision did not become healthy in five minutes. Traffic has not moved."
+          exit 1
+
+      - name: Cut traffic over
+        if: inputs.cutover != false
+        run: |
+          set -euo pipefail
+          az containerapp ingress traffic set \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --revision-weight "${{ steps.revision.outputs.name }}=100" --output none
+          HOST=$(az containerapp show -g "${{ steps.env.outputs.rg }}" \
+            -n "${{ steps.env.outputs.app }}" \
+            --query "properties.configuration.ingress.fqdn" -o tsv)
           {
             echo "### Front end - ${ENVIRONMENT}"
             echo
