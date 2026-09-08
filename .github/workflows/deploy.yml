@@ -120,7 +120,10 @@ jobs:
       # schema this produces. The job has replica_retry_limit = 0, so a
       # half-applied migration stops here rather than being retried blindly.
       - name: Run database migrations
-        if: inputs.migrate != false
+        # Not `inputs.migrate != false`: on a push there are no inputs, and null
+        # and false both cast to 0, so that skipped the step and still reported
+        # success. Always run on a push; honour the checkbox on a dispatch.
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.migrate }}
         run: |
           set -euo pipefail
           RG="${{ steps.env.outputs.rg }}"
@@ -183,7 +186,7 @@ jobs:
             if [ "$RUNNING" = "Running" ] && [ "$HEALTH" = "Healthy" ]; then
               exit 0
             fi
-            if [ "$RUNNING" = "Failed" ]; then
+            if [ "$RUNNING" = "Failed" ] || [ "$RUNNING" = "ActivationFailed" ]; then
               echo "::error::Revision failed to start. Traffic has not moved."
               az containerapp logs show -g "$RG" -n "$APP" --revision "$REV" --tail 50 || true
               exit 1
@@ -194,7 +197,7 @@ jobs:
           exit 1
 
       - name: Cut traffic over
-        if: inputs.cutover != false
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.cutover }}
         run: |
           az containerapp ingress traffic set \
             -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
@@ -306,7 +309,7 @@ jobs:
             if [ "$RUNNING" = "Running" ] && [ "$HEALTH" = "Healthy" ]; then
               exit 0
             fi
-            if [ "$RUNNING" = "Failed" ]; then
+            if [ "$RUNNING" = "Failed" ] || [ "$RUNNING" = "ActivationFailed" ]; then
               echo "::error::Revision failed to start. Traffic has not moved."
               az containerapp logs show -g "$RG" -n "$APP" --revision "$REV" --tail 50 || true
               exit 1
@@ -317,7 +320,7 @@ jobs:
           exit 1
 
       - name: Cut traffic over
-        if: inputs.cutover != false
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.cutover }}
         run: |
           set -euo pipefail
           az containerapp ingress traffic set \
