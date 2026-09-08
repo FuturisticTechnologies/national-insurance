@@ -99,15 +99,22 @@ jobs:
           echo "Migration job  : $JOB"
           echo "API            : https://$API_FQDN"
 
-      # Built in the registry rather than on the runner: closer to where the
-      # image ends up, and no push back over the runner's uplink.
+      # docker build on the runner, not az acr build. ACR Tasks is not permitted
+      # on this subscription - a server-side build returns TasksOperationsNotAllowed,
+      # and no amount of registry permission changes that. The cost is pushing the
+      # image back over the runner's uplink, which is the cheaper half of the trade.
       - name: Build and push the API image
         run: |
-          az acr build \
-            --registry "$(echo '${{ steps.env.outputs.acr }}' | cut -d. -f1)" \
-            --image "${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
-            --image "${IMAGE_REPO}:${ENVIRONMENT}-latest" \
-            --file backend/Dockerfile backend
+          set -euo pipefail
+          REGISTRY="${{ steps.env.outputs.acr }}"
+          az acr login --name "$(echo "$REGISTRY" | cut -d. -f1)"
+          docker build \
+            --file backend/Dockerfile \
+            --tag "$REGISTRY/${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --tag "$REGISTRY/${IMAGE_REPO}:${ENVIRONMENT}-latest" \
+            backend
+          docker push "$REGISTRY/${IMAGE_REPO}:${{ steps.env.outputs.tag }}"
+          docker push "$REGISTRY/${IMAGE_REPO}:${ENVIRONMENT}-latest"
 
       # Before the revision, not after: the code being deployed expects the
       # schema this produces. The job has replica_retry_limit = 0, so a
@@ -252,19 +259,23 @@ jobs:
             frontend/src/environments/environment.ts
           grep -n "apiBaseUrl" frontend/src/environments/environment.ts
 
-      # Built in the registry, like the API. The Dockerfile's prod stage builds
-      # the Angular bundle and serves it from nginx, so the runner does not need
-      # node at all - and the image that ships is the one that was tested,
-      # rather than a bundle assembled separately on the runner.
+      # docker build on the runner, not az acr build. ACR Tasks is not permitted
+      # on this subscription - a server-side build returns TasksOperationsNotAllowed,
+      # and no amount of registry permission changes that. The cost is pushing the
+      # image back over the runner's uplink, which is the cheaper half of the trade.
       - name: Build and push the front end image
         run: |
-          az acr build \
-            --registry "$(echo '${{ steps.env.outputs.acr }}' | cut -d. -f1)" \
-            --image "${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
-            --image "${IMAGE_REPO}:${ENVIRONMENT}-latest" \
-            --target prod \
+          set -euo pipefail
+          REGISTRY="${{ steps.env.outputs.acr }}"
+          az acr login --name "$(echo "$REGISTRY" | cut -d. -f1)"
+          docker build \
             --file frontend/Dockerfile \
+            --target prod \
+            --tag "$REGISTRY/${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --tag "$REGISTRY/${IMAGE_REPO}:${ENVIRONMENT}-latest" \
             frontend
+          docker push "$REGISTRY/${IMAGE_REPO}:${{ steps.env.outputs.tag }}"
+          docker push "$REGISTRY/${IMAGE_REPO}:${ENVIRONMENT}-latest"
 
       - name: Create the new revision
         id: revision
