@@ -23,8 +23,17 @@ import { AuthService } from './core/services/auth.service';
           <a routerLink="/" routerLinkActive="pf-nav__item--active" [routerLinkActiveOptions]="{ exact: true }" class="pf-nav__item">
             Dashboard
           </a>
+          <a routerLink="/organisation" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
+            Employers
+          </a>
           <a routerLink="/employees" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
             Employees
+          </a>
+          <a routerLink="/contracts" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
+            Contracts
+          </a>
+          <a routerLink="/tax-codes" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
+            Tax codes
           </a>
           <a routerLink="/framework" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
             Payroll framework

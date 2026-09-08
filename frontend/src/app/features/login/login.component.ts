@@ -27,6 +27,18 @@ import { AuthService } from '../../core/services/auth.service';
             <input type="password" formControlName="password" autocomplete="current-password" />
           </label>
 
+          <!--
+            The button is disabled while the form is invalid, which is fine
+            until nothing says why. A password shorter than eight characters
+            left Sign in greyed out with no message, and the screen read as
+            broken rather than as waiting for a longer password.
+          -->
+          @if (form.controls.password.touched && form.controls.password.hasError('minlength')) {
+            <p class="pf-hint">Password must be at least 8 characters.</p>
+          } @else if (form.controls.email.touched && form.controls.email.invalid) {
+            <p class="pf-hint">Enter a valid email address.</p>
+          }
+
           @if (error()) {
             <p class="pf-error">{{ error() }}</p>
           }
@@ -101,6 +113,12 @@ import { AuthService } from '../../core/services/auth.service';
 
       .pf-error {
         color: var(--pf-color-danger);
+        margin: 0;
+        font-size: 13px;
+      }
+
+      .pf-hint {
+        color: var(--pf-color-ink-muted);
         margin: 0;
         font-size: 13px;
       }

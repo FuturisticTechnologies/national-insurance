@@ -1,20 +1,26 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 
+import { RouterLink } from '@angular/router';
+
 import { ApiService, Employee } from '../../core/services/api.service';
+import { PF_PAGE_STYLES } from '../../shared/page-styles';
 
 @Component({
   selector: 'pf-employees',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
-      <header>
-        <h1>Employees</h1>
-        <p class="pf-muted">
-          Employee records with tenant scope, NI category, director NI and PAYE state.
-        </p>
+      <header class="pf-page__header">
+        <div>
+          <h1>Employees</h1>
+          <p class="pf-muted">
+            Employee records with tenant scope, NI category, director NI and PAYE state.
+          </p>
+        </div>
+        <a routerLink="/employees/new" class="pf-button">New employee</a>
       </header>
 
       @if (loading()) {
@@ -25,9 +31,10 @@ import { ApiService, Employee } from '../../core/services/api.service';
         <div class="pf-empty">
           <p>No employees yet.</p>
           <p class="pf-muted">
-            Use <code>POST /api/v1/employees</code> to create one. See OpenAPI docs at
-            <a href="http://127.0.0.1:8000/docs" target="_blank" rel="noopener">/docs</a>.
+            Contracts, tax codes and pay runs all hang off an employee, so this is the place to
+            start.
           </p>
+          <p><a routerLink="/employees/new" class="pf-button">Create the first employee</a></p>
         </div>
       } @else {
         <div class="pf-table-wrap">
@@ -48,7 +55,11 @@ import { ApiService, Employee } from '../../core/services/api.service';
             <tbody>
               @for (e of employees(); track e.id) {
                 <tr>
-                  <td>{{ e.first_name }} {{ e.last_name }}</td>
+                  <td>
+                    <a [routerLink]="['/employees', e.id]" class="pf-link">
+                      {{ e.first_name }} {{ e.last_name }}
+                    </a>
+                  </td>
                   <td>{{ e.email }}</td>
                   <td><code>{{ e.employee_number }}</code></td>
                   <td><code>{{ e.national_insurance_number }} / {{ e.ni_category }}</code></td>
@@ -72,6 +83,7 @@ import { ApiService, Employee } from '../../core/services/api.service';
     </section>
   `,
   styles: [
+    PF_PAGE_STYLES,
     `
       .pf-page {
         max-width: 1180px;

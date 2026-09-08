@@ -37,6 +37,61 @@ export interface Employee {
   updated_at: string;
 }
 
+export interface EmployeeCreate {
+  employee_number?: string | null;
+  first_name: string;
+  last_name: string;
+  email: string;
+  national_insurance_number: string;
+  tax_code?: string;
+  ni_category?: string;
+  is_director?: boolean;
+  director_ni_method?: string;
+  director_appointment_date?: string | null;
+  employment_start_date: string;
+  employment_status?: string;
+  job_title?: string | null;
+}
+
+export interface EmploymentContract {
+  id: string;
+  tenant_id: string;
+  employee_id: string;
+  contract_type: string;
+  pay_frequency: string;
+  annual_salary: string | null;
+  weekly_hours: string | null;
+  effective_from: string;
+  effective_to: string | null;
+  currency: string;
+  is_primary: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EmploymentContractCreate {
+  employee_id: string;
+  contract_type?: string;
+  pay_frequency?: string;
+  annual_salary?: string | null;
+  weekly_hours?: string | null;
+  effective_from: string;
+  effective_to?: string | null;
+  currency?: string;
+  is_primary?: boolean;
+}
+
+export interface TenantCreate {
+  name: string;
+  legal_name: string;
+  slug: string;
+  company_registration_number?: string | null;
+  paye_reference?: string | null;
+  accounts_office_reference?: string | null;
+  default_pay_frequency?: string;
+  status?: string;
+}
+
 export interface Tenant {
   id: string;
   name: string;
@@ -259,6 +314,36 @@ export class ApiService {
 
   listTenants(): Observable<Tenant[]> {
     return this.http.get<Tenant[]>(`${this.base}/tenants`);
+  }
+
+  getEmployee(id: string): Observable<Employee> {
+    return this.http.get<Employee>(`${this.base}/employees/${id}`);
+  }
+
+  createEmployee(payload: EmployeeCreate, idempotencyKey: string): Observable<Employee> {
+    return this.http.post<Employee>(`${this.base}/employees`, payload, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+  }
+
+  listContracts(employeeId?: string): Observable<EmploymentContract[]> {
+    const suffix = employeeId ? `?employee_id=${employeeId}` : '';
+    return this.http.get<EmploymentContract[]>(`${this.base}/employment-contracts${suffix}`);
+  }
+
+  createContract(
+    payload: EmploymentContractCreate,
+    idempotencyKey: string,
+  ): Observable<EmploymentContract> {
+    return this.http.post<EmploymentContract>(`${this.base}/employment-contracts`, payload, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
+  }
+
+  createTenant(payload: TenantCreate, idempotencyKey: string): Observable<Tenant> {
+    return this.http.post<Tenant>(`${this.base}/tenants`, payload, {
+      headers: { 'Idempotency-Key': idempotencyKey },
+    });
   }
 
   framework(): Observable<PayrollFramework> {

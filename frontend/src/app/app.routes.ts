@@ -16,10 +16,44 @@ export const appRoutes: Routes = [
       import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
   },
   {
+    path: 'organisation',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/organisation/organisation.component').then((m) => m.OrganisationComponent),
+  },
+  {
     path: 'employees',
     canActivate: [authGuard],
     loadComponent: () =>
       import('./features/employees/employees.component').then((m) => m.EmployeesComponent),
+  },
+  // Before 'employees/:id', or "new" is read as an employee id and the detail
+  // screen asks the API for an employee called new.
+  {
+    path: 'employees/new',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/employees/employee-form.component').then((m) => m.EmployeeFormComponent),
+  },
+  {
+    path: 'employees/:id',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/employees/employee-detail.component').then(
+        (m) => m.EmployeeDetailComponent,
+      ),
+  },
+  {
+    path: 'contracts',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/contracts/contracts.component').then((m) => m.ContractsComponent),
+  },
+  {
+    path: 'tax-codes',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/tax-codes/tax-codes.component').then((m) => m.TaxCodesComponent),
   },
   {
     path: 'framework',
