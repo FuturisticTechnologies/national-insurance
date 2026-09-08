@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 
+import { RouterLink } from '@angular/router';
+
 import { ApiService, Employee, PayRun, PayRunCreate, PayRunSummary } from '../../core/services/api.service';
 
 type AdjustmentForm = FormGroup<{
@@ -18,7 +20,7 @@ type AdjustmentForm = FormGroup<{
 @Component({
   selector: 'pf-pay-runs',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -281,7 +283,15 @@ type AdjustmentForm = FormGroup<{
               <tbody>
                 @for (line of selectedRun()!.lines; track line.id) {
                   <tr>
-                    <td>{{ line.employee_name }} <code>{{ line.employee_number }}</code></td>
+                    <td>
+                      <a
+                        [routerLink]="['/payslips', selectedRun()!.id, line.employee_id]"
+                        class="pf-link"
+                      >
+                        {{ line.employee_name }}
+                      </a>
+                      <code>{{ line.employee_number }}</code>
+                    </td>
                     <td>{{ money(line.base_salary, line.currency) }}</td>
                     <td>{{ money(line.additional_earnings, line.currency) }}</td>
                     <td>
@@ -351,6 +361,16 @@ type AdjustmentForm = FormGroup<{
   `,
   styles: [
     `
+      .pf-link {
+        color: var(--pf-color-primary);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .pf-link:hover {
+        text-decoration: underline;
+      }
+
       .pf-page {
         max-width: 1180px;
       }

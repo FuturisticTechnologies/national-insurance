@@ -41,6 +41,12 @@ import { AuthService } from './core/services/auth.service';
           <a routerLink="/pay-runs" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
             Payroll runs
           </a>
+          <a routerLink="/payslips" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
+            Payslips
+          </a>
+          <a routerLink="/reports" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
+            Reports
+          </a>
           <a routerLink="/health" routerLinkActive="pf-nav__item--active" class="pf-nav__item">
             System health
           </a>

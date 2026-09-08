@@ -56,6 +56,24 @@ export const appRoutes: Routes = [
       import('./features/tax-codes/tax-codes.component').then((m) => m.TaxCodesComponent),
   },
   {
+    path: 'payslips',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/payslips/payslips.component').then((m) => m.PayslipsComponent),
+  },
+  {
+    path: 'payslips/:runId/:employeeId',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/payslips/payslip.component').then((m) => m.PayslipComponent),
+  },
+  {
+    path: 'reports',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/reports/reports.component').then((m) => m.ReportsComponent),
+  },
+  {
     path: 'framework',
     canActivate: [authGuard],
     loadComponent: () =>

@@ -43,9 +43,12 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
           }
         </div>
         @if (employee(); as e) {
-          <span class="pf-pill" [class.pf-pill--active]="e.employment_status === 'active'">
-            {{ e.employment_status }}
-          </span>
+          <div class="pf-head-actions">
+            <span class="pf-pill" [class.pf-pill--active]="e.employment_status === 'active'">
+              {{ e.employment_status }}
+            </span>
+            <a routerLink="/payslips" class="pf-button pf-button--ghost">Payslips</a>
+          </div>
         }
       </header>
 
@@ -175,6 +178,12 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
   styles: [
     PF_PAGE_STYLES,
     `
+      .pf-head-actions {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
       .pf-card__head {
         display: flex;
         align-items: baseline;

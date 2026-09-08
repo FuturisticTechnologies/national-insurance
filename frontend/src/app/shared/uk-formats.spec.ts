@@ -3,6 +3,8 @@ import {
   NINO,
   PAYE_REFERENCE,
   SLUG,
+  periodLabel,
+  taxYearLabel,
   toSlug,
 } from './uk-formats';
 
@@ -88,5 +90,30 @@ describe('toSlug', () => {
     for (const name of ['Snovasys Ltd', 'Acme  &  Co.', 'ABC 123']) {
       expect(SLUG.test(toSlug(name))).withContext(name).toBe(true);
     }
+  });
+});
+
+describe('taxYearLabel', () => {
+  it('renders the two-year span the tax year actually spans', () => {
+    expect(taxYearLabel(2026)).toBe('2026/27');
+    expect(taxYearLabel(2025)).toBe('2025/26');
+  });
+
+  it('pads the end year across a century boundary', () => {
+    // 2099/00, not 2099/0. Far off, but the padding is free.
+    expect(taxYearLabel(2099)).toBe('2099/00');
+  });
+});
+
+describe('periodLabel', () => {
+  it('counts monthly payrolls in tax months', () => {
+    expect(periodLabel('monthly', 5)).toBe('Month 5');
+  });
+
+  it('counts every other frequency in tax weeks', () => {
+    // HMRC reports fortnightly and four-weekly payrolls on a week number too.
+    expect(periodLabel('weekly', 22)).toBe('Week 22');
+    expect(periodLabel('fortnightly', 11)).toBe('Week 11');
+    expect(periodLabel('four_weekly', 5)).toBe('Week 5');
   });
 });

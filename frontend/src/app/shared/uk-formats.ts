@@ -42,3 +42,25 @@ export function toSlug(value: string): string {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
+
+/**
+ * The UK tax year runs 6 April to 5 April, so a single year number is
+ * ambiguous on its own. 2026 means 2026/27, and a payslip that says "2026"
+ * is the sort of thing that gets queried.
+ */
+export function taxYearLabel(startYear: number): string {
+  const end = (startYear + 1) % 100;
+  return `${startYear}/${end.toString().padStart(2, '0')}`;
+}
+
+/**
+ * What a pay period is called on a payslip. HMRC counts monthly payrolls in
+ * tax months and everything else in tax weeks, and RTI reports the two
+ * differently, so the label follows the frequency rather than always saying
+ * "period".
+ */
+export function periodLabel(payFrequency: string, periodNumber: number): string {
+  return payFrequency === 'monthly'
+    ? `Month ${periodNumber}`
+    : `Week ${periodNumber}`;
+}
