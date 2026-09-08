@@ -183,7 +183,11 @@ jobs:
             HEALTH=$(az containerapp revision show -g "$RG" -n "$APP" --revision "$REV" \
               --query "properties.healthState" -o tsv)
             echo "  attempt $ATTEMPT: running=$RUNNING health=$HEALTH"
-            if [ "$RUNNING" = "Running" ] && [ "$HEALTH" = "Healthy" ]; then
+            # RunningAtMaxScale is Running for an app pinned at min=max replicas,
+            # which the integration hub is - it runs a dispatcher and must not
+            # scale to zero. Accepting only "Running" left it timing out while
+            # reporting Healthy on every attempt.
+            if { [ "$RUNNING" = "Running" ] || [ "$RUNNING" = "RunningAtMaxScale" ]; } \n               && [ "$HEALTH" = "Healthy" ]; then
               exit 0
             fi
             if [ "$RUNNING" = "Failed" ] || [ "$RUNNING" = "ActivationFailed" ]; then
@@ -306,7 +310,11 @@ jobs:
             HEALTH=$(az containerapp revision show -g "$RG" -n "$APP" --revision "$REV" \
               --query "properties.healthState" -o tsv)
             echo "  attempt $ATTEMPT: running=$RUNNING health=$HEALTH"
-            if [ "$RUNNING" = "Running" ] && [ "$HEALTH" = "Healthy" ]; then
+            # RunningAtMaxScale is Running for an app pinned at min=max replicas,
+            # which the integration hub is - it runs a dispatcher and must not
+            # scale to zero. Accepting only "Running" left it timing out while
+            # reporting Healthy on every attempt.
+            if { [ "$RUNNING" = "Running" ] || [ "$RUNNING" = "RunningAtMaxScale" ]; } \n               && [ "$HEALTH" = "Healthy" ]; then
               exit 0
             fi
             if [ "$RUNNING" = "Failed" ] || [ "$RUNNING" = "ActivationFailed" ]; then
