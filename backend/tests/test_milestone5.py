@@ -39,7 +39,7 @@ def _employee_payload(
 
 def _create_employee_with_contract(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
     *,
     annual_salary: str,
     ni_category: str = "A",
@@ -55,7 +55,7 @@ def _create_employee_with_contract(
             director_ni_method=director_ni_method,
             start_year=start_year,
         ),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert employee.status_code == 201
     employee_body = employee.json()
@@ -69,7 +69,7 @@ def _create_employee_with_contract(
             "weekly_hours": "37.50",
             "effective_from": f"{start_year}-04-06",
         },
-        headers=auth_headers | {"Idempotency-Key": f"m5-contract-{uuid4()}"},
+        headers=tenant_headers | {"Idempotency-Key": f"m5-contract-{uuid4()}"},
     )
     assert contract.status_code == 201
     return employee_body
@@ -89,12 +89,12 @@ def _pay_run_payload(employee_id: str, tax_year: int, period: int) -> dict[str, 
 
 def test_standard_category_a_employee_and_employer_ni(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    tax_year = 2051
+    tax_year = 2026
     employee = _create_employee_with_contract(
         client,
-        auth_headers,
+        tenant_headers,
         annual_salary="36000.00",
         start_year=tax_year,
     )
@@ -102,7 +102,7 @@ def test_standard_category_a_employee_and_employer_ni(
     response = client.post(
         "/api/v1/pay-runs",
         json=_pay_run_payload(employee["id"], tax_year, 1),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
 
     assert response.status_code == 201
@@ -119,12 +119,12 @@ def test_standard_category_a_employee_and_employer_ni(
 
 def test_under_21_category_m_gets_employer_upper_secondary_relief(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    tax_year = 2052
+    tax_year = 2026
     employee = _create_employee_with_contract(
         client,
-        auth_headers,
+        tenant_headers,
         annual_salary="36000.00",
         ni_category="M",
         start_year=tax_year,
@@ -133,7 +133,7 @@ def test_under_21_category_m_gets_employer_upper_secondary_relief(
     response = client.post(
         "/api/v1/pay-runs",
         json=_pay_run_payload(employee["id"], tax_year, 1),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
 
     assert response.status_code == 201
@@ -146,12 +146,12 @@ def test_under_21_category_m_gets_employer_upper_secondary_relief(
 
 def test_state_pension_category_c_has_no_employee_ni(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    tax_year = 2053
+    tax_year = 2026
     employee = _create_employee_with_contract(
         client,
-        auth_headers,
+        tenant_headers,
         annual_salary="36000.00",
         ni_category="C",
         start_year=tax_year,
@@ -160,7 +160,7 @@ def test_state_pension_category_c_has_no_employee_ni(
     response = client.post(
         "/api/v1/pay-runs",
         json=_pay_run_payload(employee["id"], tax_year, 1),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
 
     assert response.status_code == 201
@@ -172,12 +172,12 @@ def test_state_pension_category_c_has_no_employee_ni(
 
 def test_director_annual_method_uses_year_to_date_earnings(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    tax_year = 2054
+    tax_year = 2026
     employee = _create_employee_with_contract(
         client,
-        auth_headers,
+        tenant_headers,
         annual_salary="60000.00",
         is_director=True,
         start_year=tax_year,
@@ -186,7 +186,7 @@ def test_director_annual_method_uses_year_to_date_earnings(
     first = client.post(
         "/api/v1/pay-runs",
         json=_pay_run_payload(employee["id"], tax_year, 1),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert first.status_code == 201
     first_line = first.json()["lines"][0]
@@ -202,7 +202,7 @@ def test_director_annual_method_uses_year_to_date_earnings(
             "period_end": f"{tax_year}-06-05",
             "payment_date": f"{tax_year}-05-31",
         },
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert second.status_code == 201
     second_line = second.json()["lines"][0]
