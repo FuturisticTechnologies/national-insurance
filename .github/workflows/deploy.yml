@@ -187,7 +187,7 @@ jobs:
             # which the integration hub is - it runs a dispatcher and must not
             # scale to zero. Accepting only "Running" left it timing out while
             # reporting Healthy on every attempt.
-            if { [ "$RUNNING" = "Running" ] || [ "$RUNNING" = "RunningAtMaxScale" ]; } \n               && [ "$HEALTH" = "Healthy" ]; then
+            if { [ "$RUNNING" = "Running" ] || [ "$RUNNING" = "RunningAtMaxScale" ]; } && [ "$HEALTH" = "Healthy" ]; then
               exit 0
             fi
             if [ "$RUNNING" = "Failed" ] || [ "$RUNNING" = "ActivationFailed" ]; then
@@ -314,7 +314,7 @@ jobs:
             # which the integration hub is - it runs a dispatcher and must not
             # scale to zero. Accepting only "Running" left it timing out while
             # reporting Healthy on every attempt.
-            if { [ "$RUNNING" = "Running" ] || [ "$RUNNING" = "RunningAtMaxScale" ]; } \n               && [ "$HEALTH" = "Healthy" ]; then
+            if { [ "$RUNNING" = "Running" ] || [ "$RUNNING" = "RunningAtMaxScale" ]; } && [ "$HEALTH" = "Healthy" ]; then
               exit 0
             fi
             if [ "$RUNNING" = "Failed" ] || [ "$RUNNING" = "ActivationFailed" ]; then
