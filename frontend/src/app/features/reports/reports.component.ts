@@ -9,7 +9,6 @@ import { sumMoney } from '../../shared/money';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
 import { periodLabel, taxYearLabel } from '../../shared/uk-formats';
 import { LiabilityChartComponent, LiabilityPoint } from './liability-chart.component';
-import { PowerBiComponent } from './power-bi.component';
 import { WorkforceChartsComponent } from './workforce-charts.component';
 
 interface PeriodRow {
@@ -60,7 +59,6 @@ interface EmployeeYtdRow {
     CommonModule,
     RouterLink,
     LiabilityChartComponent,
-    PowerBiComponent,
     WorkforceChartsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -209,8 +207,6 @@ interface EmployeeYtdRow {
         <pf-workforce-charts [employees]="employees()" />
       }
 
-      <h2 class="pf-section">Business intelligence</h2>
-      <pf-power-bi />
     </section>
   `,
   styles: [
