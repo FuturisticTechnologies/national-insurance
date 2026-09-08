@@ -3,11 +3,14 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 
-import { ApiService, PayRun } from '../../core/services/api.service';
+import { ApiService, Employee, PayRun } from '../../core/services/api.service';
 import { describeError } from '../../shared/api-error';
 import { sumMoney } from '../../shared/money';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
 import { periodLabel, taxYearLabel } from '../../shared/uk-formats';
+import { LiabilityChartComponent, LiabilityPoint } from './liability-chart.component';
+import { PowerBiComponent } from './power-bi.component';
+import { WorkforceChartsComponent } from './workforce-charts.component';
 
 interface PeriodRow {
   runId: string;
@@ -53,7 +56,13 @@ interface EmployeeYtdRow {
 @Component({
   selector: 'pf-reports',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [
+    CommonModule,
+    RouterLink,
+    LiabilityChartComponent,
+    PowerBiComponent,
+    WorkforceChartsComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -98,6 +107,10 @@ interface EmployeeYtdRow {
             <p class="pf-headline__figure">{{ +totals().net | currency: currency() }}</p>
             <p class="pf-muted">What actually left the bank.</p>
           </article>
+        </div>
+
+        <div class="pf-charts">
+          <pf-liability-chart [points]="liabilityPoints()" />
         </div>
 
         <h2 class="pf-section">By period</h2>
@@ -191,7 +204,13 @@ interface EmployeeYtdRow {
             </tbody>
           </table>
         </div>
+
+        <h2 class="pf-section">Workforce</h2>
+        <pf-workforce-charts [employees]="employees()" />
       }
+
+      <h2 class="pf-section">Business intelligence</h2>
+      <pf-power-bi />
     </section>
   `,
   styles: [
@@ -231,6 +250,10 @@ interface EmployeeYtdRow {
         margin-top: 32px;
       }
 
+      .pf-charts {
+        margin-top: 24px;
+      }
+
       .pf-strong {
         font-weight: 700;
       }
@@ -246,10 +269,21 @@ export class ReportsComponent implements OnInit {
   private readonly api = inject(ApiService);
 
   readonly runs = signal<PayRun[]>([]);
+  readonly employees = signal<Employee[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
 
   readonly currency = computed(() => this.runs()[0]?.currency ?? 'GBP');
+
+  readonly liabilityPoints = computed<LiabilityPoint[]>(() =>
+    this.periods().map((p) => ({
+      label: p.label,
+      paye: p.paye,
+      employeeNi: p.employeeNi,
+      employerNi: p.employerNi,
+      currency: p.currency,
+    })),
+  );
 
   readonly periods = computed<PeriodRow[]>(() =>
     this.runs().map((run) => ({
@@ -318,6 +352,14 @@ export class ReportsComponent implements OnInit {
     // Summaries do not carry the pay period or the per-employee lines, and
     // both are needed here, so each run is fetched in full. Fine at the scale
     // of a tax year: twelve requests for a monthly payroll, issued together.
+    this.api.listEmployees().subscribe({
+      next: (employees) => this.employees.set(employees),
+      error: () => {
+        // The workforce charts are additive; the liability report does not
+        // depend on them.
+      },
+    });
+
     this.api.listPayRuns().subscribe({
       next: (summaries) => {
         if (summaries.length === 0) {
