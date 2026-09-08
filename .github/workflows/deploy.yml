@@ -1,0 +1,323 @@
+name: deploy
+
+# Deploys the payroll platform to an environment: the API image, the schema
+# migration, and the Angular front end.
+#
+# Order matters and is deliberate. The migration runs before any traffic moves,
+# because a new revision expects the new schema. The revision is created,
+# health-checked, and only then given traffic - the app runs in Multiple
+# revision mode, so a new revision sits at 0% until something shifts it.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment
+        required: true
+        default: dev
+        type: choice
+        options: [dev, staging, prod]
+      migrate:
+        description: Run database migrations
+        required: true
+        default: true
+        type: boolean
+      cutover:
+        description: Send live traffic to the new revision
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ inputs.environment || 'dev' }}
+  cancel-in-progress: false
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+
+    outputs:
+      rg: ${{ steps.env.outputs.rg }}
+      acr: ${{ steps.env.outputs.acr }}
+      api_url: ${{ steps.env.outputs.api_url }}
+
+    env:
+      ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+      PREFIX: ftpay
+      IMAGE_REPO: payroll-backend
+      AZURE_EXTENSION_USE_DYNAMIC_INSTALL: yes_without_prompt
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Resolve the environment
+        id: env
+        run: |
+          set -euo pipefail
+          RG="rg-${PREFIX}-${ENVIRONMENT}"
+          if ! az group show -n "$RG" -o none 2>/dev/null; then
+            echo "::error::Resource group $RG does not exist. Deploy the infrastructure first:"
+            echo "platform-infra > Actions > infrastructure > Run workflow > $ENVIRONMENT"
+            exit 1
+          fi
+          ACR=$(az acr list -g "$RG" --query "[0].loginServer" -o tsv)
+          APP=$(az containerapp list -g "$RG" --query "[?ends_with(name, '-payroll-api')].name | [0]" -o tsv)
+          JOB=$(az containerapp job list -g "$RG" --query "[?ends_with(name, '-migrate')].name | [0]" -o tsv)
+          if [ -z "$ACR" ] || [ -z "$APP" ] || [ -z "$JOB" ]; then
+            echo "::error::Not found in $RG - acr='$ACR' app='$APP' job='$JOB'."
+            exit 1
+          fi
+          API_FQDN=$(az containerapp show -g "$RG" -n "$APP" \
+            --query "properties.configuration.ingress.fqdn" -o tsv)
+          {
+            echo "rg=$RG"
+            echo "acr=$ACR"
+            echo "app=$APP"
+            echo "job=$JOB"
+            echo "api_url=https://$API_FQDN"
+            echo "tag=${GITHUB_SHA::12}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resource group : $RG"
+          echo "Registry       : $ACR"
+          echo "Container app  : $APP"
+          echo "Migration job  : $JOB"
+          echo "API            : https://$API_FQDN"
+
+      # Built in the registry rather than on the runner: closer to where the
+      # image ends up, and no push back over the runner's uplink.
+      - name: Build and push the API image
+        run: |
+          az acr build \
+            --registry "$(echo '${{ steps.env.outputs.acr }}' | cut -d. -f1)" \
+            --image "${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --image "${IMAGE_REPO}:${ENVIRONMENT}-latest" \
+            --file backend/Dockerfile backend
+
+      # Before the revision, not after: the code being deployed expects the
+      # schema this produces. The job has replica_retry_limit = 0, so a
+      # half-applied migration stops here rather than being retried blindly.
+      - name: Run database migrations
+        if: inputs.migrate != false
+        run: |
+          set -euo pipefail
+          RG="${{ steps.env.outputs.rg }}"
+          JOB="${{ steps.env.outputs.job }}"
+
+          az containerapp job update -g "$RG" -n "$JOB" \
+            --image "${{ steps.env.outputs.acr }}/${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --output none
+
+          EXECUTION=$(az containerapp job start -g "$RG" -n "$JOB" --query name -o tsv)
+          echo "Migration execution: $EXECUTION"
+
+          for ATTEMPT in $(seq 1 60); do
+            STATUS=$(az containerapp job execution show -g "$RG" -n "$JOB" \
+              --job-execution-name "$EXECUTION" --query "properties.status" -o tsv)
+            echo "  attempt $ATTEMPT: $STATUS"
+            case "$STATUS" in
+              Succeeded)
+                echo "Migrations applied."
+                exit 0
+                ;;
+              Failed|Degraded)
+                echo "::error::Migration $EXECUTION failed. Nothing has been deployed."
+                az containerapp job logs show -g "$RG" -n "$JOB" \
+                  --container migrate --tail 100 || true
+                exit 1
+                ;;
+            esac
+            sleep 10
+          done
+          echo "::error::Migration did not finish in ten minutes. Nothing has been deployed."
+          exit 1
+
+      - name: Create the new revision
+        id: revision
+        run: |
+          set -euo pipefail
+          az containerapp update \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --image "${{ steps.env.outputs.acr }}/${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --output none
+          REV=$(az containerapp revision list \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --query "sort_by([], &properties.createdTime)[-1].name" -o tsv)
+          echo "name=$REV" >> "$GITHUB_OUTPUT"
+          echo "New revision: $REV"
+
+      - name: Wait for it to report healthy
+        run: |
+          set -euo pipefail
+          RG="${{ steps.env.outputs.rg }}"
+          APP="${{ steps.env.outputs.app }}"
+          REV="${{ steps.revision.outputs.name }}"
+          for ATTEMPT in $(seq 1 30); do
+            RUNNING=$(az containerapp revision show -g "$RG" -n "$APP" --revision "$REV" \
+              --query "properties.runningState" -o tsv)
+            HEALTH=$(az containerapp revision show -g "$RG" -n "$APP" --revision "$REV" \
+              --query "properties.healthState" -o tsv)
+            echo "  attempt $ATTEMPT: running=$RUNNING health=$HEALTH"
+            if [ "$RUNNING" = "Running" ] && [ "$HEALTH" = "Healthy" ]; then
+              exit 0
+            fi
+            if [ "$RUNNING" = "Failed" ]; then
+              echo "::error::Revision failed to start. Traffic has not moved."
+              az containerapp logs show -g "$RG" -n "$APP" --revision "$REV" --tail 50 || true
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::Revision did not become healthy in five minutes. Traffic has not moved."
+          exit 1
+
+      - name: Cut traffic over
+        if: inputs.cutover != false
+        run: |
+          az containerapp ingress traffic set \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --revision-weight "${{ steps.revision.outputs.name }}=100" --output none
+          echo "100% of traffic now on ${{ steps.revision.outputs.name }}."
+
+  frontend:
+    name: Front end
+    needs: api
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'dev' }}
+
+    env:
+      ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+      PREFIX: ftpay
+      IMAGE_REPO: payroll-frontend
+      AZURE_EXTENSION_USE_DYNAMIC_INSTALL: yes_without_prompt
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Resolve the environment
+        id: env
+        run: |
+          set -euo pipefail
+          RG="rg-${PREFIX}-${ENVIRONMENT}"
+          ACR=$(az acr list -g "$RG" --query "[0].loginServer" -o tsv)
+          APP=$(az containerapp list -g "$RG" \
+            --query "[?ends_with(name, '-frontend')].name | [0]" -o tsv)
+          if [ -z "$ACR" ] || [ -z "$APP" ]; then
+            echo "::error::Not found in $RG - acr='$ACR' app='$APP'."
+            exit 1
+          fi
+          {
+            echo "rg=$RG"
+            echo "acr=$ACR"
+            echo "app=$APP"
+            echo "tag=${GITHUB_SHA::12}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Resource group : $RG"
+          echo "Registry       : $ACR"
+          echo "Container app  : $APP"
+
+      # The bundle is served by nginx from its own container app, so the API is
+      # a different origin and a relative /api/v1 would resolve to the front
+      # end. Terraform puts this app's hostname in the API's CORS list, so the
+      # two agree on the absolute URL.
+      #
+      # nginx.conf still proxies /api/ to the compose service name. That path is
+      # unused here and is left alone because local development depends on it.
+      - name: Point the bundle at the API
+        run: |
+          set -euo pipefail
+          sed -i "s|apiBaseUrl: '/api/v1'|apiBaseUrl: '${{ needs.api.outputs.api_url }}/api/v1'|" \
+            frontend/src/environments/environment.ts
+          grep -n "apiBaseUrl" frontend/src/environments/environment.ts
+
+      # Built in the registry, like the API. The Dockerfile's prod stage builds
+      # the Angular bundle and serves it from nginx, so the runner does not need
+      # node at all - and the image that ships is the one that was tested,
+      # rather than a bundle assembled separately on the runner.
+      - name: Build and push the front end image
+        run: |
+          az acr build \
+            --registry "$(echo '${{ steps.env.outputs.acr }}' | cut -d. -f1)" \
+            --image "${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --image "${IMAGE_REPO}:${ENVIRONMENT}-latest" \
+            --target prod \
+            --file frontend/Dockerfile \
+            frontend
+
+      - name: Create the new revision
+        id: revision
+        run: |
+          set -euo pipefail
+          az containerapp update \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --image "${{ steps.env.outputs.acr }}/${IMAGE_REPO}:${{ steps.env.outputs.tag }}" \
+            --output none
+          REV=$(az containerapp revision list \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --query "sort_by([], &properties.createdTime)[-1].name" -o tsv)
+          echo "name=$REV" >> "$GITHUB_OUTPUT"
+          echo "New revision: $REV"
+
+      - name: Wait for it to report healthy
+        run: |
+          set -euo pipefail
+          RG="${{ steps.env.outputs.rg }}"
+          APP="${{ steps.env.outputs.app }}"
+          REV="${{ steps.revision.outputs.name }}"
+          for ATTEMPT in $(seq 1 30); do
+            RUNNING=$(az containerapp revision show -g "$RG" -n "$APP" --revision "$REV" \
+              --query "properties.runningState" -o tsv)
+            HEALTH=$(az containerapp revision show -g "$RG" -n "$APP" --revision "$REV" \
+              --query "properties.healthState" -o tsv)
+            echo "  attempt $ATTEMPT: running=$RUNNING health=$HEALTH"
+            if [ "$RUNNING" = "Running" ] && [ "$HEALTH" = "Healthy" ]; then
+              exit 0
+            fi
+            if [ "$RUNNING" = "Failed" ]; then
+              echo "::error::Revision failed to start. Traffic has not moved."
+              az containerapp logs show -g "$RG" -n "$APP" --revision "$REV" --tail 50 || true
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "::error::Revision did not become healthy in five minutes. Traffic has not moved."
+          exit 1
+
+      - name: Cut traffic over
+        if: inputs.cutover != false
+        run: |
+          set -euo pipefail
+          az containerapp ingress traffic set \
+            -g "${{ steps.env.outputs.rg }}" -n "${{ steps.env.outputs.app }}" \
+            --revision-weight "${{ steps.revision.outputs.name }}=100" --output none
+          HOST=$(az containerapp show -g "${{ steps.env.outputs.rg }}" \
+            -n "${{ steps.env.outputs.app }}" \
+            --query "properties.configuration.ingress.fqdn" -o tsv)
+          {
+            echo "### Front end - ${ENVIRONMENT}"
+            echo
+            echo "- App: https://${HOST}"
+            echo "- API: ${{ needs.api.outputs.api_url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
