@@ -50,6 +50,7 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
                 <th>Status</th>
                 <th>Start date</th>
                 <th>Role</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -74,6 +75,9 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
                   <td>{{ e.employment_status }}</td>
                   <td>{{ e.employment_start_date }}</td>
                   <td>{{ e.job_title ?? '-' }}</td>
+                  <td>
+                    <a [routerLink]="['/employees', e.id, 'edit']" class="pf-link">Edit</a>
+                  </td>
                 </tr>
               }
             </tbody>

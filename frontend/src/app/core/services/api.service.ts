@@ -53,6 +53,17 @@ export interface EmployeeCreate {
   job_title?: string | null;
 }
 
+/**
+ * What an edit may change. Identity is excluded on purpose: the NI number and
+ * the employee number are how HMRC matches a person across submissions, and
+ * the start date anchors every year-to-date figure already calculated.
+ */
+export type EmployeeUpdate = Partial<
+  Omit<EmployeeCreate, 'national_insurance_number' | 'employment_start_date' | 'employee_number'>
+>;
+
+export type EmploymentContractUpdate = Partial<Omit<EmploymentContractCreate, 'employee_id'>>;
+
 export interface EmploymentContract {
   id: string;
   tenant_id: string;
@@ -319,8 +330,14 @@ export class ApiService {
     return this.http.get<MilestoneInfo>(`${this.base}/meta/milestone`);
   }
 
-  listEmployees(): Observable<Employee[]> {
-    return this.http.get<Employee[]>(`${this.base}/employees`);
+  /**
+   * The API pages at 100 by default and the demo workforce is larger than
+   * that, so a screen that wants "all employees" has to say how many. Left at
+   * the default, the employee list silently stopped at 100 of 103 - the sort
+   * of wrong that looks right.
+   */
+  listEmployees(limit = 500): Observable<Employee[]> {
+    return this.http.get<Employee[]>(`${this.base}/employees?limit=${limit}`);
   }
 
   listTenants(): Observable<Tenant[]> {
@@ -337,9 +354,11 @@ export class ApiService {
     });
   }
 
-  listContracts(employeeId?: string): Observable<EmploymentContract[]> {
-    const suffix = employeeId ? `?employee_id=${employeeId}` : '';
-    return this.http.get<EmploymentContract[]>(`${this.base}/employment-contracts${suffix}`);
+  listContracts(employeeId?: string, limit = 500): Observable<EmploymentContract[]> {
+    const employee = employeeId ? `&employee_id=${employeeId}` : '';
+    return this.http.get<EmploymentContract[]>(
+      `${this.base}/employment-contracts?limit=${limit}${employee}`,
+    );
   }
 
   createContract(
@@ -349,6 +368,17 @@ export class ApiService {
     return this.http.post<EmploymentContract>(`${this.base}/employment-contracts`, payload, {
       headers: { 'Idempotency-Key': idempotencyKey },
     });
+  }
+
+  updateEmployee(id: string, changes: EmployeeUpdate): Observable<Employee> {
+    return this.http.patch<Employee>(`${this.base}/employees/${id}`, changes);
+  }
+
+  updateContract(
+    id: string,
+    changes: EmploymentContractUpdate,
+  ): Observable<EmploymentContract> {
+    return this.http.patch<EmploymentContract>(`${this.base}/employment-contracts/${id}`, changes);
   }
 
   createTenant(payload: TenantCreate, idempotencyKey: string): Observable<Tenant> {
@@ -369,9 +399,11 @@ export class ApiService {
     return this.http.get<PayRun>(`${this.base}/pay-runs/${id}`);
   }
 
-  listTaxCodeHistory(employeeId?: string): Observable<TaxCodeHistory[]> {
-    const suffix = employeeId ? `?employee_id=${employeeId}` : '';
-    return this.http.get<TaxCodeHistory[]>(`${this.base}/tax-code-history${suffix}`);
+  listTaxCodeHistory(employeeId?: string, limit = 500): Observable<TaxCodeHistory[]> {
+    const employee = employeeId ? `&employee_id=${employeeId}` : '';
+    return this.http.get<TaxCodeHistory[]>(
+      `${this.base}/tax-code-history?limit=${limit}${employee}`,
+    );
   }
 
   createTaxCodeHistory(

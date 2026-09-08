@@ -47,6 +47,7 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
             <span class="pf-pill" [class.pf-pill--active]="e.employment_status === 'active'">
               {{ e.employment_status }}
             </span>
+            <a [routerLink]="['/employees', e.id, 'edit']" class="pf-button">Edit</a>
             <a routerLink="/payslips" class="pf-button pf-button--ghost">Payslips</a>
           </div>
         }

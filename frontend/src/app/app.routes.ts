@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 
 import { authGuard } from './core/guards/auth.guard';
+import { requirePermission } from './core/guards/permission.guard';
 
 export const appRoutes: Routes = [
   {
@@ -31,9 +32,15 @@ export const appRoutes: Routes = [
   // screen asks the API for an employee called new.
   {
     path: 'employees/new',
-    canActivate: [authGuard],
+    canActivate: [requirePermission('employees:write')],
     loadComponent: () =>
       import('./features/employees/employee-form.component').then((m) => m.EmployeeFormComponent),
+  },
+  {
+    path: 'employees/:id/edit',
+    canActivate: [requirePermission('employees:write')],
+    loadComponent: () =>
+      import('./features/employees/employee-edit.component').then((m) => m.EmployeeEditComponent),
   },
   {
     path: 'employees/:id',
@@ -45,7 +52,7 @@ export const appRoutes: Routes = [
   },
   {
     path: 'contracts',
-    canActivate: [authGuard],
+    canActivate: [requirePermission('contracts:manage', 'employees:read')],
     loadComponent: () =>
       import('./features/contracts/contracts.component').then((m) => m.ContractsComponent),
   },
@@ -69,9 +76,21 @@ export const appRoutes: Routes = [
   },
   {
     path: 'reports',
-    canActivate: [authGuard],
+    canActivate: [requirePermission('payroll:read')],
     loadComponent: () =>
       import('./features/reports/reports.component').then((m) => m.ReportsComponent),
+  },
+  {
+    path: 'me',
+    canActivate: [authGuard],
+    loadComponent: () =>
+      import('./features/self-service/self-service.component').then((m) => m.SelfServiceComponent),
+  },
+  {
+    path: 'admin',
+    canActivate: [requirePermission('rbac:manage', 'tenants:manage')],
+    loadComponent: () =>
+      import('./features/admin/admin.component').then((m) => m.AdminComponent),
   },
   {
     path: 'framework',
