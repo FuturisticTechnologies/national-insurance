@@ -44,7 +44,11 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
       <form class="pf-card" [formGroup]="form" (ngSubmit)="submit()">
         <h2>Record a tax code</h2>
 
-        @if (employees().length === 0) {
+        @if (error()) {
+          <p class="pf-error">{{ error() }}</p>
+        } @else if (loading()) {
+          <p class="pf-muted">Loading employees...</p>
+        } @else if (employees().length === 0) {
           <p class="pf-muted">
             No employees yet.
             <a routerLink="/employees/new" class="pf-link">Create one first.</a>
@@ -122,9 +126,6 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
           </div>
         }
 
-        @if (error()) {
-          <p class="pf-error">{{ error() }}</p>
-        }
         @if (created()) {
           <p class="pf-ok">Tax code recorded.</p>
         }
