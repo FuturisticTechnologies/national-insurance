@@ -4,7 +4,14 @@ import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } fr
 
 import { RouterLink } from '@angular/router';
 
-import { ApiService, Employee, PayRun, PayRunCreate, PayRunSummary } from '../../core/services/api.service';
+import {
+  ApiService,
+  Employee,
+  PayRun,
+  PayRunCreate,
+  PayRunSummary,
+  TaxYearOption,
+} from '../../core/services/api.service';
 
 type AdjustmentForm = FormGroup<{
   employee_id: FormControl<string>;
@@ -37,7 +44,19 @@ type AdjustmentForm = FormGroup<{
           <div class="pf-form__grid">
             <label>
               Tax year
-              <input type="number" formControlName="tax_year" />
+              <select formControlName="tax_year">
+                @for (y of taxYears(); track y.tax_year) {
+                  <option [value]="y.tax_year">
+                    {{ y.label }}{{ y.provisional ? ' (provisional)' : '' }}
+                  </option>
+                }
+              </select>
+              @if (selectedYearIsProvisional()) {
+                <small class="pf-provisional">
+                  HMRC has not published rates for this year. It carries the previous year
+                  forward, so anything calculated on it is an estimate.
+                </small>
+              }
             </label>
             <label>
               Period
@@ -361,6 +380,17 @@ type AdjustmentForm = FormGroup<{
   `,
   styles: [
     `
+      .pf-provisional {
+        display: block;
+        margin-top: 6px;
+        color: #92400e;
+        background: #fef3c7;
+        border-radius: 6px;
+        padding: 6px 9px;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
       .pf-link {
         color: var(--pf-color-primary);
         font-weight: 600;
@@ -658,6 +688,7 @@ export class PayRunsComponent implements OnInit {
   private readonly api = inject(ApiService);
 
   readonly employees = signal<Employee[]>([]);
+  readonly taxYears = signal<TaxYearOption[]>([]);
   readonly payRuns = signal<PayRunSummary[]>([]);
   readonly selectedRun = signal<PayRun | null>(null);
   readonly loading = signal(true);
@@ -698,6 +729,25 @@ export class PayRunsComponent implements OnInit {
   ngOnInit(): void {
     this.loadRuns();
     this.loadEmployees();
+    this.loadTaxYears();
+  }
+
+  /** The year selected in the form, if it is one whose rates are a guess. */
+  selectedYearIsProvisional(): boolean {
+    const selected = Number(this.form.controls.tax_year.value);
+    return this.taxYears().some((y) => y.tax_year === selected && y.provisional);
+  }
+
+  private loadTaxYears(): void {
+    // The years come from the API rather than being listed here, so a
+    // Budget adds a row to the reference table and the front end needs no
+    // change at all.
+    this.api.framework().subscribe({
+      next: (framework) => this.taxYears.set(framework.tax_years),
+      error: () => {
+        // The form still works with whatever year is already selected.
+      },
+    });
   }
 
   get adjustments(): FormArray<AdjustmentForm> {

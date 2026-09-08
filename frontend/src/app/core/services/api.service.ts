@@ -135,7 +135,18 @@ export interface PermissionCatalogItem {
   description: string;
 }
 
+export interface TaxYearOption {
+  tax_year: number;
+  label: string;
+  starts_on: string;
+  ends_on: string;
+  /** True when the rates are a carry-forward, because HMRC has not published them. */
+  provisional: boolean;
+  source: string;
+}
+
 export interface PayrollFramework {
+  tax_years: TaxYearOption[];
   pay_frequencies: PayFrequency[];
   contract_types: CatalogItem[];
   ni_categories: CatalogItem[];
