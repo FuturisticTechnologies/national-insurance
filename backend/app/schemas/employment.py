@@ -50,6 +50,24 @@ class EmploymentContractCreate(BaseModel):
         return self
 
 
+class EmploymentContractUpdate(BaseModel):
+    """A partial change to a contract.
+
+    The employee is not editable. Moving a contract between people would
+    rewrite the pay history of both, and the operation somebody actually wants
+    - ending one contract and starting another - is two records, which is also
+    what makes the effective dates mean anything.
+    """
+
+    contract_type: str | None = None
+    pay_frequency: str | None = None
+    annual_salary: Decimal | None = None
+    weekly_hours: Decimal | None = None
+    effective_from: date | None = None
+    effective_to: date | None = None
+    is_primary: bool | None = None
+
+
 class EmploymentContractRead(EmploymentContractCreate):
     model_config = ConfigDict(from_attributes=True)
 

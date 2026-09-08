@@ -76,6 +76,52 @@ class EmployeeCreate(EmployeeBase):
     pass
 
 
+class EmployeeUpdate(BaseModel):
+    """A partial change to an employee.
+
+    Every field is optional and unset means unchanged, so a form that submits
+    one field does not blank the rest. That is the whole reason this is a
+    separate model rather than EmployeeCreate with defaults: EmployeeCreate
+    would silently reset tax_code to 1257L and ni_category to A on any request
+    that omitted them.
+
+    Identity is not editable here. The NI number and the employee number are
+    what HMRC matches a person on across submissions, and changing either is a
+    correction with consequences for previously filed RTI, not a form edit.
+    """
+
+    first_name: str | None = Field(default=None, min_length=1, max_length=100)
+    last_name: str | None = Field(default=None, min_length=1, max_length=100)
+    email: EmailStr | None = None
+    tax_code: str | None = Field(default=None, min_length=2, max_length=10)
+    ni_category: str | None = Field(default=None, min_length=1, max_length=1)
+    is_director: bool | None = None
+    director_ni_method: str | None = Field(default=None, max_length=20)
+    director_appointment_date: date | None = None
+    employment_status: str | None = Field(default=None, max_length=20)
+    job_title: str | None = Field(default=None, max_length=150)
+
+    @field_validator("tax_code", mode="before")
+    @classmethod
+    def _normalize_tax_code(cls, v: str | None) -> str | None:
+        return None if v is None else normalize_tax_code(v)
+
+    @field_validator("ni_category", mode="before")
+    @classmethod
+    def _normalize_ni_category(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        cleaned = str(v).strip().upper()
+        if cleaned not in NI_CATEGORY_CODES:
+            raise ValueError("Unsupported NI category")
+        return cleaned
+
+    @field_validator("director_ni_method", mode="before")
+    @classmethod
+    def _normalize_director_ni_method(cls, v: str | None) -> str | None:
+        return None if v is None else normalize_director_ni_method(v)
+
+
 class EmployeeRead(EmployeeBase):
     model_config = ConfigDict(from_attributes=True)
 
