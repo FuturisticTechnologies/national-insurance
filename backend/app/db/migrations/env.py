@@ -18,7 +18,16 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.database_url_sync)
+
+# Escaped, because set_main_option writes into a ConfigParser and ConfigParser
+# reads % as the start of an interpolation. A generated password containing one
+# - or any percent-encoded character in the URL - fails at import with
+#
+#   ValueError: invalid interpolation syntax ... at position 62
+#
+# which names a position in a redacted string and says nothing about passwords.
+# The value is read back through the same parser, so it arrives unescaped.
+config.set_main_option("sqlalchemy.url", settings.database_url_sync.replace("%", "%%"))
 
 target_metadata = Base.metadata
 
