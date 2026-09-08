@@ -10,6 +10,7 @@ from app.core.payroll_framework import (
     SYSTEM_PERMISSIONS,
     SYSTEM_ROLES,
     TAX_CODE_TREATMENTS,
+    TAX_YEARS,
 )
 from app.core.rbac import AccessContext, require_permission
 from app.schemas.framework import PayrollFrameworkRead
@@ -23,6 +24,7 @@ async def framework_catalog(
 ) -> PayrollFrameworkRead:
     _ = access
     return PayrollFrameworkRead(
+        tax_years=TAX_YEARS,
         pay_frequencies=PAY_FREQUENCIES,
         contract_types=CONTRACT_TYPES,
         ni_categories=NI_CATEGORIES,

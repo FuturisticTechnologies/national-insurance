@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
 from fastapi import HTTPException, status
 
-from app.core.paye import money
+from app.core.paye import (
+    PROVISIONAL_SOURCE_PREFIX,
+    SUPPORTED_TAX_YEARS,
+    money,
+)
 
 NiCalculationBasis = Literal[
     "period",
@@ -103,7 +107,54 @@ NI_CATEGORIES = [
 ]
 NI_CATEGORY_CODES = set(NI_CATEGORY_RULES)
 
+# Unlike income tax, National Insurance moves. Between 2024 and 2026 the
+# employee main rate fell to 8%, the secondary threshold dropped from GBP 9,100
+# to GBP 5,000 and the employer rate rose from 13.8% to 15% - so a pay run on
+# the wrong year's row is wrong by a wide margin on employer cost, not by
+# rounding.
 NI_TAX_YEAR_REFERENCES = [
+    {
+        "tax_year": 2024,
+        "region": "uk",
+        "lower_earnings_limit": Decimal("6396.00"),
+        "primary_threshold": Decimal("12570.00"),
+        "secondary_threshold": Decimal("9100.00"),
+        "freeport_upper_secondary_threshold": Decimal("25000.00"),
+        "investment_zone_upper_secondary_threshold": Decimal("25000.00"),
+        "upper_secondary_threshold": Decimal("50270.00"),
+        "apprentice_upper_secondary_threshold": Decimal("50270.00"),
+        "veterans_upper_secondary_threshold": Decimal("50270.00"),
+        "upper_earnings_limit": Decimal("50270.00"),
+        "employee_main_rate": Decimal("0.0800"),
+        "employee_reduced_rate": Decimal("0.0185"),
+        "employee_deferred_rate": Decimal("0.0200"),
+        "employee_additional_rate": Decimal("0.0200"),
+        "employer_rate": Decimal("0.1380"),
+        "effective_from": "2024-04-06",
+        "effective_to": "2025-04-05",
+        "source": "GOV.UK 2024 to 2025 Class 1 National Insurance rates and thresholds",
+    },
+    {
+        "tax_year": 2025,
+        "region": "uk",
+        "lower_earnings_limit": Decimal("6500.00"),
+        "primary_threshold": Decimal("12570.00"),
+        "secondary_threshold": Decimal("5000.00"),
+        "freeport_upper_secondary_threshold": Decimal("25000.00"),
+        "investment_zone_upper_secondary_threshold": Decimal("25000.00"),
+        "upper_secondary_threshold": Decimal("50270.00"),
+        "apprentice_upper_secondary_threshold": Decimal("50270.00"),
+        "veterans_upper_secondary_threshold": Decimal("50270.00"),
+        "upper_earnings_limit": Decimal("50270.00"),
+        "employee_main_rate": Decimal("0.0800"),
+        "employee_reduced_rate": Decimal("0.0185"),
+        "employee_deferred_rate": Decimal("0.0200"),
+        "employee_additional_rate": Decimal("0.0200"),
+        "employer_rate": Decimal("0.1500"),
+        "effective_from": "2025-04-06",
+        "effective_to": "2026-04-05",
+        "source": "GOV.UK 2025 to 2026 Class 1 National Insurance rates and thresholds",
+    },
     {
         "tax_year": 2026,
         "region": "uk",
@@ -124,12 +175,63 @@ NI_TAX_YEAR_REFERENCES = [
         "effective_from": "2026-04-06",
         "effective_to": "2027-04-05",
         "source": "GOV.UK 2026 to 2027 Class 1 National Insurance rates and thresholds",
-    }
+    },
+    {
+        "tax_year": 2027,
+        "region": "uk",
+        "lower_earnings_limit": Decimal("6708.00"),
+        "primary_threshold": Decimal("12570.00"),
+        "secondary_threshold": Decimal("5000.00"),
+        "freeport_upper_secondary_threshold": Decimal("25000.00"),
+        "investment_zone_upper_secondary_threshold": Decimal("25000.00"),
+        "upper_secondary_threshold": Decimal("50270.00"),
+        "apprentice_upper_secondary_threshold": Decimal("50270.00"),
+        "veterans_upper_secondary_threshold": Decimal("50270.00"),
+        "upper_earnings_limit": Decimal("50270.00"),
+        "employee_main_rate": Decimal("0.0800"),
+        "employee_reduced_rate": Decimal("0.0185"),
+        "employee_deferred_rate": Decimal("0.0200"),
+        "employee_additional_rate": Decimal("0.0200"),
+        "employer_rate": Decimal("0.1500"),
+        "effective_from": "2027-04-06",
+        "effective_to": "2028-04-05",
+        "source": PROVISIONAL_SOURCE_PREFIX
+        + " carried forward from 2026 to 2027. HMRC has not published 2027 to "
+        "2028 rates; replace this row when the Budget confirms them.",
+    },
 ]
+
+# Years whose rates are a carry-forward rather than a published table. Anything
+# calculated on one of these is an estimate and is labelled as one everywhere
+# it is shown.
+PROVISIONAL_TAX_YEARS = frozenset(
+    item["tax_year"]
+    for item in NI_TAX_YEAR_REFERENCES
+    if str(item["source"]).startswith(PROVISIONAL_SOURCE_PREFIX)
+)
+
+
+def ni_reference_for(tax_year: int) -> dict:
+    """The published NI rates and thresholds for a tax year.
+
+    Raises rather than guessing, for the reason described in
+    ``paye.paye_reference_for``: silently substituting another year's rates
+    produces a confident wrong answer, and for NI the error is large.
+    """
+    for reference in NI_TAX_YEAR_REFERENCES:
+        if reference["tax_year"] == tax_year and reference["region"] == "uk":
+            return reference
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail=(
+            f"No National Insurance rates are held for tax year {tax_year}. "
+            f"Supported years: {', '.join(str(y) for y in SUPPORTED_TAX_YEARS)}."
+        ),
+    )
 
 
 def default_ni_reference(tax_year: int) -> NationalInsuranceReference:
-    current = NI_TAX_YEAR_REFERENCES[0]
+    current = ni_reference_for(tax_year)
     return NationalInsuranceReference(
         tax_year=tax_year,
         lower_earnings_limit=current["lower_earnings_limit"],
@@ -259,6 +361,43 @@ def calculate_national_insurance(
     )
 
 
+MONTHS_PER_YEAR = Decimal("12")
+WEEKS_PER_YEAR = Decimal("52")
+WHOLE_POUND = Decimal("1")
+
+
+def _annual_thresholds(reference: NationalInsuranceReference) -> dict[str, Decimal]:
+    return {
+        "lower_earnings_limit": reference.lower_earnings_limit,
+        "primary_threshold": reference.primary_threshold,
+        "secondary_threshold": reference.secondary_threshold,
+        "freeport_upper_secondary_threshold": reference.freeport_upper_secondary_threshold,
+        "investment_zone_upper_secondary_threshold": (
+            reference.investment_zone_upper_secondary_threshold
+        ),
+        "upper_secondary_threshold": reference.upper_secondary_threshold,
+        "upper_earnings_limit": reference.upper_earnings_limit,
+    }
+
+
+def _per_period(annual: Decimal, periods: Decimal) -> Decimal:
+    """An annual threshold as HMRC publishes it for one pay period.
+
+    Whole pounds, rounded half up. That single rule reproduces every figure in
+    HMRC's published monthly and weekly tables, including the ones that look
+    inconsistent at first glance - the monthly upper earnings limit rounds down
+    from 4,189.17 while the monthly primary threshold rounds up from 1,047.50.
+
+    These were hard-coded here as the 2026 to 2027 numbers, which meant the
+    threshold columns of every other year in the reference table were never
+    read. A 2024 pay run used 2024 rates against 2026 thresholds: the employer
+    secondary threshold came out at 417 a month instead of 758, overstating
+    employer NI by about 47 pounds per employee per month. Nothing detected it
+    because there was only ever one year in the table.
+    """
+    return (annual / periods).quantize(WHOLE_POUND, rounding=ROUND_HALF_UP)
+
+
 def _thresholds(
     reference: NationalInsuranceReference,
     pay_frequency: str,
@@ -277,13 +416,8 @@ def _thresholds(
         }
     if pay_frequency == "monthly":
         return {
-            "lower_earnings_limit": Decimal("559.00"),
-            "primary_threshold": Decimal("1048.00"),
-            "secondary_threshold": Decimal("417.00"),
-            "freeport_upper_secondary_threshold": Decimal("2083.00"),
-            "investment_zone_upper_secondary_threshold": Decimal("2083.00"),
-            "upper_secondary_threshold": Decimal("4189.00"),
-            "upper_earnings_limit": Decimal("4189.00"),
+            key: _per_period(value, MONTHS_PER_YEAR)
+            for key, value in _annual_thresholds(reference).items()
         }
     weeks = PAY_FREQUENCY_WEEKS.get(pay_frequency)
     if weeks is None:
@@ -291,14 +425,13 @@ def _thresholds(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Unsupported pay frequency",
         )
+    # HMRC publishes a weekly table and multiplies it for fortnightly and
+    # four-weekly payrolls - it does not divide the annual figure by 26 or 13.
+    # The two differ by pennies and the weekly-times-n answer is the one that
+    # reconciles with an RTI submission.
     return {
-        "lower_earnings_limit": money(Decimal("129.00") * weeks),
-        "primary_threshold": money(Decimal("242.00") * weeks),
-        "secondary_threshold": money(Decimal("96.00") * weeks),
-        "freeport_upper_secondary_threshold": money(Decimal("481.00") * weeks),
-        "investment_zone_upper_secondary_threshold": money(Decimal("481.00") * weeks),
-        "upper_secondary_threshold": money(Decimal("967.00") * weeks),
-        "upper_earnings_limit": money(Decimal("967.00") * weeks),
+        key: money(_per_period(value, WEEKS_PER_YEAR) * weeks)
+        for key, value in _annual_thresholds(reference).items()
     }
 
 

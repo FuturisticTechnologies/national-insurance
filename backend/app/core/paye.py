@@ -68,7 +68,44 @@ class PayeCalculation:
     reference: PayeReference
 
 
+# Income tax thresholds are frozen to April 2028, so the numbers repeat. They
+# are written out per year rather than shared, because the freeze is a policy
+# that can end in any Budget and the day it does, one row should change and no
+# code should.
+# Prefixed onto the source of any year whose rates HMRC has not yet published.
+# It reaches the pay run, the payslip and the UI unchanged, so a figure
+# calculated on a guess is never presented as though it were confirmed.
+PROVISIONAL_SOURCE_PREFIX = "PROVISIONAL:"
+
 PAYE_TAX_YEAR_REFERENCES = [
+    {
+        "tax_year": 2024,
+        "region": "uk",
+        "personal_allowance": Decimal("12570.00"),
+        "basic_rate_limit": Decimal("37700.00"),
+        "higher_rate_limit": Decimal("125140.00"),
+        "basic_rate": Decimal("0.2000"),
+        "higher_rate": Decimal("0.4000"),
+        "additional_rate": Decimal("0.4500"),
+        "emergency_tax_code": "1257L",
+        "effective_from": "2024-04-06",
+        "effective_to": "2025-04-05",
+        "source": "GOV.UK 2024 to 2025 Income Tax and PAYE tax-code guidance",
+    },
+    {
+        "tax_year": 2025,
+        "region": "uk",
+        "personal_allowance": Decimal("12570.00"),
+        "basic_rate_limit": Decimal("37700.00"),
+        "higher_rate_limit": Decimal("125140.00"),
+        "basic_rate": Decimal("0.2000"),
+        "higher_rate": Decimal("0.4000"),
+        "additional_rate": Decimal("0.4500"),
+        "emergency_tax_code": "1257L",
+        "effective_from": "2025-04-06",
+        "effective_to": "2026-04-05",
+        "source": "GOV.UK 2025 to 2026 Income Tax and PAYE tax-code guidance",
+    },
     {
         "tax_year": 2026,
         "region": "uk",
@@ -82,8 +119,26 @@ PAYE_TAX_YEAR_REFERENCES = [
         "effective_from": "2026-04-06",
         "effective_to": "2027-04-05",
         "source": "GOV.UK 2026 to 2027 Income Tax and PAYE tax-code guidance",
-    }
+    },
+    {
+        "tax_year": 2027,
+        "region": "uk",
+        "personal_allowance": Decimal("12570.00"),
+        "basic_rate_limit": Decimal("37700.00"),
+        "higher_rate_limit": Decimal("125140.00"),
+        "basic_rate": Decimal("0.2000"),
+        "higher_rate": Decimal("0.4000"),
+        "additional_rate": Decimal("0.4500"),
+        "emergency_tax_code": "1257L",
+        "effective_from": "2027-04-06",
+        "effective_to": "2028-04-05",
+        "source": PROVISIONAL_SOURCE_PREFIX
+        + " carried forward from 2026 to 2027. HMRC has not published 2027 to "
+        "2028 rates; replace this row when the Budget confirms them.",
+    },
 ]
+
+SUPPORTED_TAX_YEARS = [item["tax_year"] for item in PAYE_TAX_YEAR_REFERENCES]
 
 TAX_CODE_TREATMENTS = [
     {
@@ -235,8 +290,29 @@ def periods_per_year(pay_frequency: str) -> Decimal:
     )
 
 
+def paye_reference_for(tax_year: int) -> dict:
+    """The published PAYE rates for a tax year.
+
+    Raises rather than guessing. This used to return ``REFERENCES[0]`` for any
+    year at all while stamping the requested year onto it, so a 2024 pay run
+    silently used 2026 rates and said 2024 on the payslip. With one year in the
+    table that was invisible; with four it would be a wrong answer that looks
+    right.
+    """
+    for reference in PAYE_TAX_YEAR_REFERENCES:
+        if reference["tax_year"] == tax_year and reference["region"] == "uk":
+            return reference
+    raise HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        detail=(
+            f"No PAYE rates are held for tax year {tax_year}. "
+            f"Supported years: {', '.join(str(y) for y in SUPPORTED_TAX_YEARS)}."
+        ),
+    )
+
+
 def default_paye_reference(tax_year: int) -> PayeReference:
-    current = PAYE_TAX_YEAR_REFERENCES[0]
+    current = paye_reference_for(tax_year)
     return PayeReference(
         tax_year=tax_year,
         personal_allowance=current["personal_allowance"],

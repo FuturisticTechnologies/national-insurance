@@ -33,7 +33,17 @@ class PermissionCatalogItem(BaseModel):
     description: str
 
 
+class TaxYearOption(BaseModel):
+    tax_year: int
+    label: str
+    starts_on: str
+    ends_on: str
+    provisional: bool
+    source: str
+
+
 class PayrollFrameworkRead(BaseModel):
+    tax_years: list[TaxYearOption]
     pay_frequencies: list[PayFrequency]
     contract_types: list[CatalogItem]
     ni_categories: list[CatalogItem]
