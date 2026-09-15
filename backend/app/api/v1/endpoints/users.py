@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.api.v1.pagination import PageLimit, PageOffset
 from app.core.database import set_tenant_context
 from app.core.rbac import AccessContext, require_permission
 from app.core.security import hash_password
@@ -30,8 +31,8 @@ router = APIRouter()
 @router.get("", response_model=list[UserRead])
 async def list_users(
     access: AccessContext = Depends(require_permission("rbac:manage")),
-    limit: int = 100,
-    offset: int = 0,
+    limit: PageLimit = 100,
+    offset: PageOffset = 0,
 ) -> list[UserRead]:
     db = access.db
     await set_tenant_context(db, access.tenant_id, is_superuser=access.user.is_superuser)
