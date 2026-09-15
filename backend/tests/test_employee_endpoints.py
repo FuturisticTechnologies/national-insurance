@@ -87,3 +87,23 @@ def test_create_employee_persists_validated_record(
     fetched = client.get(f"/api/v1/employees/{created_body['id']}", headers=auth_headers)
     assert fetched.status_code == 200
     assert fetched.json()["email"] == payload["email"]
+
+
+def test_a_null_or_wrongly_typed_field_is_a_422_not_a_server_error(
+    client: TestClient,
+    auth_headers: dict[str, str],
+) -> None:
+    """A bad request body is the caller's mistake and has to be reported as one."""
+    requests = [
+        ("/api/v1/employees", _employee_payload() | {"national_insurance_number": None}),
+        ("/api/v1/employees", _employee_payload() | {"tax_code": 1257}),
+        ("/api/v1/employees", _employee_payload() | {"director_ni_method": 1}),
+        (
+            "/api/v1/employment-contracts",
+            {"employee_id": str(uuid4()), "effective_from": "2026-04-06", "currency": None},
+        ),
+        ("/api/v1/tenants", {"name": "Null Slug", "legal_name": "Null Slug Ltd", "slug": None}),
+    ]
+    for path, body in requests:
+        response = client.post(path, json=body, headers=auth_headers)
+        assert response.status_code == 422, (path, body, response.text)

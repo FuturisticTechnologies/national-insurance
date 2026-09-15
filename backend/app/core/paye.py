@@ -194,7 +194,7 @@ def rate(value: Decimal) -> Decimal:
 
 def normalize_tax_code(value: str) -> str:
     if not isinstance(value, str):
-        raise TypeError("Tax code must be a string")
+        raise ValueError("Tax code must be a string")
     cleaned = value.strip().upper().replace(" ", "").replace("/", "")
     if not _TAX_CODE_RE.fullmatch(cleaned):
         raise ValueError("Invalid UK tax code")
