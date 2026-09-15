@@ -190,6 +190,47 @@ def test_update_rejects_an_unsupported_ni_category(
     )
 
 
+def test_employment_status_must_be_one_a_pay_run_understands(
+    client: TestClient,
+    tenant_headers: dict[str, str],
+) -> None:
+    """A pay run pays "active" employees and skips the rest.
+
+    So a status it does not know - a typo, or "terminated" for a leaver - does
+    not fail loudly anywhere. It quietly drops the person from every run.
+    """
+    employee = _employee(client, tenant_headers)
+    url = f"/api/v1/employees/{employee['id']}"
+
+    for status in ("terminated", "actve", None):
+        response = client.patch(
+            url, json={"employment_status": status}, headers=tenant_headers
+        )
+        assert response.status_code == 422, (status, response.text)
+    assert client.get(url, headers=tenant_headers).json()["employment_status"] == "active"
+
+    refused = client.post(
+        "/api/v1/employees",
+        json={
+            "first_name": "Status",
+            "last_name": "Typo",
+            "email": f"status.typo.{uuid4().hex[:8]}@example.co.uk",
+            "national_insurance_number": "AB123456C",
+            "employment_start_date": "2026-04-06",
+            "employment_status": "inactive",
+        },
+        headers=tenant_headers,
+    )
+    assert refused.status_code == 422, refused.text
+
+    for status, stored in (("on_leave", "on_leave"), ("Leaver", "leaver"), ("active", "active")):
+        response = client.patch(
+            url, json={"employment_status": status}, headers=tenant_headers
+        )
+        assert response.status_code == 200, (status, response.text)
+        assert response.json()["employment_status"] == stored
+
+
 def test_update_of_a_missing_employee_is_404(
     client: TestClient,
     tenant_headers: dict[str, str],

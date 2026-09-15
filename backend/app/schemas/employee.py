@@ -9,11 +9,18 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 from app.core.ni import normalize_director_ni_method
 from app.core.paye import normalize_tax_code
-from app.core.payroll_framework import NI_CATEGORY_CODES
+from app.core.payroll_framework import EMPLOYMENT_STATUS_CODES, NI_CATEGORY_CODES
 
 # Format: 2 letters, 6 digits, 1 letter — e.g. AB123456C.
 # Real HMRC rules exclude certain prefixes; enforced at service layer later.
 _NI_RE = re.compile(r"^[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]$")
+
+
+def _normalize_employment_status(v: object) -> str:
+    if not isinstance(v, str) or v.strip().lower() not in EMPLOYMENT_STATUS_CODES:
+        known = ", ".join(sorted(EMPLOYMENT_STATUS_CODES))
+        raise ValueError(f"Unsupported employment status; use one of {known}")
+    return v.strip().lower()
 
 class EmployeeBase(BaseModel):
     tenant_id: UUID | None = None
@@ -73,7 +80,10 @@ class EmployeeBase(BaseModel):
 
 
 class EmployeeCreate(EmployeeBase):
-    pass
+    @field_validator("employment_status", mode="before")
+    @classmethod
+    def _valid_employment_status(cls, v: object) -> str:
+        return _normalize_employment_status(v)
 
 
 class EmployeeUpdate(BaseModel):
@@ -120,6 +130,11 @@ class EmployeeUpdate(BaseModel):
     @classmethod
     def _normalize_director_ni_method(cls, v: str | None) -> str | None:
         return None if v is None else normalize_director_ni_method(v)
+
+    @field_validator("employment_status", mode="before")
+    @classmethod
+    def _valid_employment_status(cls, v: object) -> str:
+        return _normalize_employment_status(v)
 
 
 class EmployeeRead(EmployeeBase):
