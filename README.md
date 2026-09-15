@@ -260,7 +260,9 @@ python scripts/seed_payroll_history.py
 - `seed_payroll_history.py` adds four more employers, then runs monthly pay runs
   for tax months 1 to 4 of 2026/27 for up to `--employees` (default 57) active,
   monthly-paid employees whose contract started by 6 April 2026. Run it after the
-  workforce script. `--employers-only` adds just the employers.
+  workforce script. `--employers-only` adds just the employers. Re-running it is
+  safe: employers and months that already exist are reported as `exists` and
+  `already run, skipped`, and nothing is created twice.
 - Both take `--api` (default `http://127.0.0.1:8000`) and `--email` /
   `--password` (default: the development admin).
 
