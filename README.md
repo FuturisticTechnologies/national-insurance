@@ -219,13 +219,18 @@ append-only: never edit one that has been applied; add a new revision with
 `alembic revision --autogenerate -m "describe the change"` (`make revision msg="..."`
 under Compose).
 
-For a native Postgres, create the role as a superuser, as the Postgres Docker
-image does for `POSTGRES_USER` (see Troubleshooting for why it matters):
+For a native Postgres, create the role and database. A superuser role, as the
+Postgres Docker image creates for `POSTGRES_USER`, is simplest:
 
 ```sql
 CREATE ROLE payroll WITH LOGIN SUPERUSER PASSWORD 'payroll_dev_pwd';
 CREATE DATABASE payroll OWNER payroll;
 ```
+
+A non-superuser role also works for the backend: row-level security then applies
+to it, and the startup seeding sets the default tenant's context for that. The
+migrations create the `pgcrypto`, `citext` and `btree_gist` extensions, which a
+database owner can do on PostgreSQL 13 and later (they are trusted extensions).
 
 Optionally, before the first migration, run `psql -U payroll -d payroll -f infra/postgres/init.sql`
 from the repository root. It creates the `payroll`, `audit` and `reference`
@@ -260,7 +265,9 @@ python scripts/seed_payroll_history.py
 - `seed_payroll_history.py` adds four more employers, then runs monthly pay runs
   for tax months 1 to 4 of 2026/27 for up to `--employees` (default 57) active,
   monthly-paid employees whose contract started by 6 April 2026. Run it after the
-  workforce script. `--employers-only` adds just the employers.
+  workforce script. `--employers-only` adds just the employers. Re-running it is
+  safe: employers and months that already exist are reported as `exists` and
+  `already run, skipped`, and nothing is created twice.
 - Both take `--api` (default `http://127.0.0.1:8000`) and `--email` /
   `--password` (default: the development admin).
 
@@ -402,15 +409,15 @@ Natively, stop `uvicorn` and `ng serve` with `Ctrl+C` and leave the venv with
 - **Login returns `401 Invalid credentials`.** The admin is only created when
   missing, at startup, outside production. If you changed `LOCAL_ADMIN_PASSWORD`
   after the first start, the old password still applies until you reset the
-  database. On a native Postgres, the role must be a superuser: the tables use
-  `FORCE ROW LEVEL SECURITY`, the startup seeding runs without a tenant context,
-  and its failure is swallowed, so the backend starts normally with no admin.
+  database. If the seeding itself fails, the backend still starts, with no admin,
+  and logs `database.seed_failed` at ERROR with the database's reason; fix that
+  and restart.
 - **The frontend loads but API calls fail.** The dev build always calls
-  `http://127.0.0.1:8000/api/v1`, natively and in Compose;
-  `FRONTEND_API_BASE_URL` in `.env` is not read by the Angular app. If you change
-  `BACKEND_PORT`, edit `frontend/src/environments/environment.development.ts`
-  locally. A CORS error in the browser console means the frontend origin is
-  missing from `APP_CORS_ORIGINS`.
+  `http://127.0.0.1:8000/api/v1`, natively and in Compose; no environment
+  variable changes it. If you change `BACKEND_PORT`, edit
+  `frontend/src/environments/environment.development.ts` locally. A CORS error
+  in the browser console means the frontend origin is missing from
+  `APP_CORS_ORIGINS`.
 - **`make frontend-test` fails.** It runs Karma inside the `node:24-alpine`
   frontend container, which has no Chrome. Run the frontend tests natively with
   Chrome installed; if Karma cannot find Chrome, set `CHROME_BIN` to its path.

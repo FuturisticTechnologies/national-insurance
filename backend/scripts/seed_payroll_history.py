@@ -150,14 +150,44 @@ def eligible_employees(
     return eligible[:wanted]
 
 
+def existing_periods(
+    client: httpx.Client,
+    api: str,
+    headers: dict[str, str],
+) -> set[tuple[int, str, int]]:
+    """(tax year, pay frequency, period number) of every run the employer has.
+
+    Checked before posting because a repeated POST with the same
+    Idempotency-Key replays the stored 201 rather than returning 409, so the
+    status code alone cannot tell a new run from one created last time.
+    """
+    response = client.get(f"{api}/api/v1/pay-runs?limit=500", headers=headers)
+    response.raise_for_status()
+    periods: set[tuple[int, str, int]] = set()
+    for run in response.json():
+        detail = client.get(f"{api}/api/v1/pay-runs/{run['id']}", headers=headers)
+        detail.raise_for_status()
+        period = detail.json()["pay_period"]
+        periods.add(
+            (period["tax_year"], period["pay_frequency"], period["period_number"])
+        )
+    return periods
+
+
 def run_payroll(
     client: httpx.Client,
     api: str,
     headers: dict[str, str],
     employee_ids: list[str],
-) -> int:
-    runs = 0
+) -> tuple[int, int]:
+    """Run each tax month not yet run; return (created, skipped)."""
+    already_run = existing_periods(client, api, headers)
+    runs = skipped = 0
     for period, start, end, payment_date in TAX_MONTHS:
+        if (TAX_YEAR, "monthly", period) in already_run:
+            print(f"  month {period}: already run, skipped")
+            skipped += 1
+            continue
         response = client.post(
             f"{api}/api/v1/pay-runs",
             json={
@@ -185,7 +215,7 @@ def run_payroll(
             f"net {body['net_pay']}"
         )
         runs += 1
-    return runs
+    return runs, skipped
 
 
 def main() -> int:
@@ -219,9 +249,14 @@ def main() -> int:
 
         print()
         print(f"Payroll {TAX_YEAR}/{str(TAX_YEAR + 1)[-2:]}")
-        runs = run_payroll(client, args.api, headers, [e["id"] for e in selected])
+        runs, skipped = run_payroll(
+            client, args.api, headers, [e["id"] for e in selected]
+        )
         print()
-        print(f"Done: {runs} pay runs, {runs * len(selected)} payslips.")
+        print(
+            f"Done: {runs} pay runs created, {skipped} already existed, "
+            f"{runs * len(selected)} payslips."
+        )
     return 0
 
 
