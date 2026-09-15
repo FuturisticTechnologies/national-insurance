@@ -13,10 +13,12 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
 from app.models import Base
 from app.models.user import User
 
 settings = get_settings()
+log = get_logger(__name__)
 
 is_sqlite = settings.database_url.startswith("sqlite")
 
@@ -123,6 +125,12 @@ async def init_local_database() -> None:
             from app.core.paye import PAYE_TAX_YEAR_REFERENCES
             from app.models.ni import NationalInsuranceTaxYearReference
             from app.models.paye import PayeTaxYearReference
+
+            # tenants and user_tenant_roles use FORCE ROW LEVEL SECURITY, so a
+            # role that is not a Postgres superuser can neither see nor write
+            # them without a tenant context. Seed as the default tenant; the
+            # setting lasts until the commit below.
+            await set_tenant_context(session, DEFAULT_TENANT_ID)
             tenant = await session.get(Tenant, DEFAULT_TENANT_ID)
             if tenant is None:
                 result = await session.execute(
@@ -284,10 +292,14 @@ async def init_local_database() -> None:
                 )
 
             await session.commit()
-    except SQLAlchemyError:
+    except SQLAlchemyError as exc:
         # Liveness can still pass when a native dev database is not running;
-        # readiness remains the source of truth for DB availability.
-        return
+        # readiness remains the source of truth for DB availability. Say so,
+        # though: without the seed there is no admin and every login is a 401.
+        log.error(
+            "database.seed_failed",
+            reason=str(getattr(exc, "orig", None) or exc),
+        )
 
 
 async def _migrate_sqlite_m2(connection) -> None:  # type: ignore[no-untyped-def]

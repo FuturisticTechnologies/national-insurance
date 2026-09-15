@@ -219,13 +219,18 @@ append-only: never edit one that has been applied; add a new revision with
 `alembic revision --autogenerate -m "describe the change"` (`make revision msg="..."`
 under Compose).
 
-For a native Postgres, create the role as a superuser, as the Postgres Docker
-image does for `POSTGRES_USER` (see Troubleshooting for why it matters):
+For a native Postgres, create the role and database. A superuser role, as the
+Postgres Docker image creates for `POSTGRES_USER`, is simplest:
 
 ```sql
 CREATE ROLE payroll WITH LOGIN SUPERUSER PASSWORD 'payroll_dev_pwd';
 CREATE DATABASE payroll OWNER payroll;
 ```
+
+A non-superuser role also works for the backend: row-level security then applies
+to it, and the startup seeding sets the default tenant's context for that. The
+migrations create the `pgcrypto`, `citext` and `btree_gist` extensions, which a
+database owner can do on PostgreSQL 13 and later (they are trusted extensions).
 
 Optionally, before the first migration, run `psql -U payroll -d payroll -f infra/postgres/init.sql`
 from the repository root. It creates the `payroll`, `audit` and `reference`
@@ -404,9 +409,9 @@ Natively, stop `uvicorn` and `ng serve` with `Ctrl+C` and leave the venv with
 - **Login returns `401 Invalid credentials`.** The admin is only created when
   missing, at startup, outside production. If you changed `LOCAL_ADMIN_PASSWORD`
   after the first start, the old password still applies until you reset the
-  database. On a native Postgres, the role must be a superuser: the tables use
-  `FORCE ROW LEVEL SECURITY`, the startup seeding runs without a tenant context,
-  and its failure is swallowed, so the backend starts normally with no admin.
+  database. If the seeding itself fails, the backend still starts, with no admin,
+  and logs `database.seed_failed` at ERROR with the database's reason; fix that
+  and restart.
 - **The frontend loads but API calls fail.** The dev build always calls
   `http://127.0.0.1:8000/api/v1`, natively and in Compose; no environment
   variable changes it. If you change `BACKEND_PORT`, edit
