@@ -256,7 +256,7 @@ def default_ni_reference(tax_year: int) -> NationalInsuranceReference:
 
 def normalize_ni_category(value: str) -> str:
     if not isinstance(value, str):
-        raise TypeError("NI category must be a string")
+        raise ValueError("NI category must be a string")
     category = value.strip().upper()
     if category not in NI_CATEGORY_CODES:
         raise ValueError("Unsupported NI category")
@@ -266,6 +266,8 @@ def normalize_ni_category(value: str) -> str:
 def normalize_director_ni_method(value: str | None) -> DirectorNiMethod:
     if value is None:
         return "annual"
+    if not isinstance(value, str):
+        raise ValueError("Director NI method must be a string")
     method = value.strip().lower()
     if method not in {"annual", "alternative"}:
         raise ValueError("Unsupported director NI method")

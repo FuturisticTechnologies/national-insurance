@@ -150,3 +150,5 @@ TAX_YEARS = [
 
 PAY_FREQUENCY_CODES = {item["code"] for item in PAY_FREQUENCIES}
 CONTRACT_TYPE_CODES = {item["code"] for item in CONTRACT_TYPES}
+# A pay run includes "active" only; the others are there so it can skip them.
+EMPLOYMENT_STATUS_CODES = {"active", "on_leave", "leaver"}
