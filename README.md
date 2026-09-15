@@ -406,11 +406,11 @@ Natively, stop `uvicorn` and `ng serve` with `Ctrl+C` and leave the venv with
   `FORCE ROW LEVEL SECURITY`, the startup seeding runs without a tenant context,
   and its failure is swallowed, so the backend starts normally with no admin.
 - **The frontend loads but API calls fail.** The dev build always calls
-  `http://127.0.0.1:8000/api/v1`, natively and in Compose;
-  `FRONTEND_API_BASE_URL` in `.env` is not read by the Angular app. If you change
-  `BACKEND_PORT`, edit `frontend/src/environments/environment.development.ts`
-  locally. A CORS error in the browser console means the frontend origin is
-  missing from `APP_CORS_ORIGINS`.
+  `http://127.0.0.1:8000/api/v1`, natively and in Compose; no environment
+  variable changes it. If you change `BACKEND_PORT`, edit
+  `frontend/src/environments/environment.development.ts` locally. A CORS error
+  in the browser console means the frontend origin is missing from
+  `APP_CORS_ORIGINS`.
 - **`make frontend-test` fails.** It runs Karma inside the `node:24-alpine`
   frontend container, which has no Chrome. Run the frontend tests natively with
   Chrome installed; if Karma cannot find Chrome, set `CHROME_BIN` to its path.
