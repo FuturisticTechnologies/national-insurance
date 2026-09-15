@@ -61,11 +61,32 @@ class EmploymentContractUpdate(BaseModel):
 
     contract_type: str | None = None
     pay_frequency: str | None = None
-    annual_salary: Decimal | None = None
-    weekly_hours: Decimal | None = None
+    annual_salary: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    weekly_hours: Decimal | None = Field(default=None, ge=0, le=168, max_digits=5, decimal_places=2)
     effective_from: date | None = None
     effective_to: date | None = None
     is_primary: bool | None = None
+
+    @field_validator("contract_type", "pay_frequency", "effective_from", "is_primary")
+    @classmethod
+    def _required_fields_cannot_be_cleared(cls, v: object) -> object:
+        if v is None:
+            raise ValueError("Cannot be null; omit the field to leave it unchanged")
+        return v
+
+    @field_validator("contract_type")
+    @classmethod
+    def _valid_contract_type(cls, v: str) -> str:
+        if v not in CONTRACT_TYPE_CODES:
+            raise ValueError("Unsupported contract type")
+        return v
+
+    @field_validator("pay_frequency")
+    @classmethod
+    def _valid_pay_frequency(cls, v: str) -> str:
+        if v not in PAY_FREQUENCY_CODES:
+            raise ValueError("Unsupported pay frequency")
+        return v
 
 
 class EmploymentContractRead(EmploymentContractCreate):
