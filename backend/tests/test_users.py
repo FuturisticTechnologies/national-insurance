@@ -181,6 +181,42 @@ def test_an_unknown_role_is_refused_by_name(
     assert "payroll_admin" in detail  # the list of known roles is offered
 
 
+def test_sign_in_does_not_depend_on_the_case_of_the_email(
+    client: TestClient,
+    tenant_headers: dict[str, str],
+) -> None:
+    """An account is stored lower-cased, so sign-in has to compare the same way.
+
+    Otherwise somebody who signs in with the address exactly as it was typed
+    when their account was created is told their credentials are wrong.
+    """
+    email = f"Mixed.Case.{uuid4().hex[:8]}@Example.co.uk"
+    created = client.post(
+        "/api/v1/users",
+        json={
+            "email": email,
+            "full_name": "Mixed Case",
+            "password": "Password123!",
+            "role": "payroll_viewer",
+        },
+        headers=tenant_headers,
+    )
+    assert created.status_code == 201, created.text
+
+    for typed in (email, email.lower(), email.upper()):
+        signed_in = client.post(
+            "/api/v1/auth/login",
+            json={"email": typed, "password": "Password123!"},
+        )
+        assert signed_in.status_code == 200, (typed, signed_in.text)
+
+    admin = client.post(
+        "/api/v1/auth/login",
+        json={"email": "Admin@PayrollFuturistic.co.uk", "password": "Admin12345!"},
+    )
+    assert admin.status_code == 200, admin.text
+
+
 def test_duplicate_email_is_a_conflict(
     client: TestClient,
     tenant_headers: dict[str, str],
