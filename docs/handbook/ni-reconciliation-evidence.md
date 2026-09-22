@@ -102,3 +102,28 @@ The projection is driven through `calculate_national_insurance` on the annual
 basis rather than reimplementing the arithmetic, and there is a test asserting
 the projection equals the pay run that follows it. A forecast that could
 disagree with the payslip would be worse than no forecast.
+<<<<<<< HEAD
+=======
+
+## 6. Where this runs
+
+The cases in §2 are executable: `backend/tests/test_ni_reconciliation.py`.
+
+Each case carries its arithmetic alongside its expected figure, so a failure
+says which side is wrong rather than only that the two disagree. The expected
+values are hand computations from the thresholds in §1 — never engine output,
+for the reason given at the top of this document.
+
+Two guards keep the pack honest as the engine grows:
+
+- Every NI category is either reconciled or named as out of scope. Freeport and
+  Investment Zone categories are out of scope for this client because no site
+  qualifies, and that is on the record rather than a silent gap.
+- The reference data itself is asserted first. If the published thresholds
+  change under us, that test fails on its own, instead of fifteen cases
+  failing against figures nobody re-checked.
+
+Case 15 is asserted as it currently behaves, not as it should. It is the marker
+for the open defect in §4: when the pro-rated threshold is implemented, that
+test fails and points back here.
+>>>>>>> ab45ba6596fd713ba62d16d1c941840303162f75

@@ -15,6 +15,7 @@ from app.core.security import (
     create_refresh_token,
     verify_password,
 )
+from app.models.rbac import UserTenantRole
 from app.models.user import User
 from app.schemas.auth import CsrfTokenResponse, LoginRequest, TokenResponse
 
@@ -42,9 +43,9 @@ async def login(
     payload: LoginRequest,
     db: AsyncSession = Depends(get_db),
 ) -> TokenResponse:
-    from sqlalchemy import select
+    from sqlalchemy import func, select
 
-    stmt = select(User).where(User.email == payload.email)
+    stmt = select(User).where(func.lower(User.email) == payload.email.lower())
     result = await db.execute(stmt)
     user = result.scalar_one_or_none()
 
@@ -59,7 +60,29 @@ async def login(
             detail="User is disabled",
         )
 
-    tenant_id = DEFAULT_TENANT_ID
+    # The employer this account actually belongs to, not the seeded default.
+    #
+    # This was hard-coded to DEFAULT_TENANT_ID, which is right for the seeded
+    # admin and wrong for everybody else: an account created while acting for
+    # another employer holds its role against that employer, so looking up its
+    # permissions against the default tenant found none. The user signed in
+    # successfully and could then do nothing, which reads as a broken account
+    # rather than as a tenant mismatch.
+    #
+    # A user with no assignment at all falls back to the default, which is how
+    # the seeded admin and anyone created before this change still work.
+    assignment = (
+        await db.execute(
+            select(UserTenantRole.tenant_id)
+            .where(
+                UserTenantRole.user_id == user.id,
+                UserTenantRole.is_active.is_(True),
+            )
+            .order_by(UserTenantRole.created_at)
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    tenant_id = assignment or DEFAULT_TENANT_ID
     await set_tenant_context(db, tenant_id, is_superuser=user.is_superuser)
     if user.is_superuser:
         permissions = _SYSTEM_PERMISSION_CODES

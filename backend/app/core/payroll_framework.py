@@ -5,6 +5,9 @@ from uuid import UUID
 
 from app.core.ni import NI_CATEGORIES as NI_CATEGORIES
 from app.core.ni import NI_CATEGORY_CODES as NI_CATEGORY_CODES
+from app.core.ni import PROVISIONAL_TAX_YEARS as PROVISIONAL_TAX_YEARS
+from app.core.paye import PAYE_TAX_YEAR_REFERENCES
+from app.core.paye import SUPPORTED_TAX_YEARS as SUPPORTED_TAX_YEARS
 from app.core.paye import TAX_CODE_TREATMENTS as TAX_CODE_TREATMENTS
 
 DEFAULT_TENANT_ID = UUID("00000000-0000-4000-8000-000000000001")
@@ -129,5 +132,23 @@ ROLE_PERMISSION_CODES = {
     "employee_self_service": ["employees:read"],
 }
 
+# The tax years payroll can be run for, in the shape the UI needs. Published
+# here rather than hard-coded in the front end, so adding a year to the
+# reference table is the only edit required when a Budget lands.
+TAX_YEARS = [
+    {
+        "tax_year": reference["tax_year"],
+        # 2026 alone is ambiguous - the year runs 6 April to 5 April.
+        "label": f"{reference['tax_year']}/{str(reference['tax_year'] + 1)[-2:]}",
+        "starts_on": reference["effective_from"],
+        "ends_on": reference["effective_to"],
+        "provisional": reference["tax_year"] in PROVISIONAL_TAX_YEARS,
+        "source": reference["source"],
+    }
+    for reference in PAYE_TAX_YEAR_REFERENCES
+]
+
 PAY_FREQUENCY_CODES = {item["code"] for item in PAY_FREQUENCIES}
 CONTRACT_TYPE_CODES = {item["code"] for item in CONTRACT_TYPES}
+# A pay run includes "active" only; the others are there so it can skip them.
+EMPLOYMENT_STATUS_CODES = {"active", "on_leave", "leaver"}

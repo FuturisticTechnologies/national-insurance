@@ -23,7 +23,7 @@ def _employee_payload(tax_code: str = "1257L", *, start_year: int = 2026) -> dic
 
 def _create_employee_with_contract(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
     *,
     annual_salary: str,
     tax_code: str = "1257L",
@@ -32,7 +32,7 @@ def _create_employee_with_contract(
     employee = client.post(
         "/api/v1/employees",
         json=_employee_payload(tax_code, start_year=start_year),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert employee.status_code == 201
     employee_body = employee.json()
@@ -46,7 +46,7 @@ def _create_employee_with_contract(
             "weekly_hours": "37.50",
             "effective_from": f"{start_year}-01-01",
         },
-        headers=auth_headers | {"Idempotency-Key": f"m4-contract-{uuid4()}"},
+        headers=tenant_headers | {"Idempotency-Key": f"m4-contract-{uuid4()}"},
     )
     assert contract.status_code == 201
     return employee_body
@@ -66,12 +66,12 @@ def _pay_run_payload(employee_id: str, tax_year: int, period: int) -> dict[str, 
 
 def test_br_tax_code_history_applies_flat_basic_rate(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    tax_year = 2041
+    tax_year = 2026
     employee = _create_employee_with_contract(
         client,
-        auth_headers,
+        tenant_headers,
         annual_salary="36000.00",
         start_year=tax_year,
     )
@@ -85,7 +85,7 @@ def test_br_tax_code_history_applies_flat_basic_rate(
             "source": "hmrc_notice",
             "notice_reference": f"BR-{uuid4().hex[:8]}",
         },
-        headers=auth_headers | {"Idempotency-Key": f"m4-tax-code-{uuid4()}"},
+        headers=tenant_headers | {"Idempotency-Key": f"m4-tax-code-{uuid4()}"},
     )
     assert change.status_code == 201
     assert change.json()["tax_code"] == "BR"
@@ -93,7 +93,7 @@ def test_br_tax_code_history_applies_flat_basic_rate(
     pay_run = client.post(
         "/api/v1/pay-runs",
         json=_pay_run_payload(employee["id"], tax_year, 1),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert pay_run.status_code == 201
     body = pay_run.json()
@@ -111,7 +111,7 @@ def test_br_tax_code_history_applies_flat_basic_rate(
 
     history = client.get(
         f"/api/v1/tax-code-history?employee_id={employee['id']}",
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert history.status_code == 200
     assert next(row["tax_code"] for row in history.json()) == "BR"
@@ -119,12 +119,12 @@ def test_br_tax_code_history_applies_flat_basic_rate(
 
 def test_cumulative_paye_uses_previous_period_ytd(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    tax_year = 2042
+    tax_year = 2026
     employee = _create_employee_with_contract(
         client,
-        auth_headers,
+        tenant_headers,
         annual_salary="42000.00",
         start_year=tax_year,
     )
@@ -132,7 +132,7 @@ def test_cumulative_paye_uses_previous_period_ytd(
     first = client.post(
         "/api/v1/pay-runs",
         json=_pay_run_payload(employee["id"], tax_year, 1),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert first.status_code == 201
     first_line = first.json()["lines"][0]
@@ -148,7 +148,7 @@ def test_cumulative_paye_uses_previous_period_ytd(
             "period_end": f"{tax_year}-05-31",
             "payment_date": f"{tax_year}-05-31",
         },
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert second.status_code == 201
     second_line = second.json()["lines"][0]
@@ -160,12 +160,12 @@ def test_cumulative_paye_uses_previous_period_ytd(
 
 def test_k_code_paye_is_capped_at_half_gross_pay(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    tax_year = 2043
+    tax_year = 2026
     employee = _create_employee_with_contract(
         client,
-        auth_headers,
+        tenant_headers,
         annual_salary="12000.00",
         tax_code="K9999",
         start_year=tax_year,
@@ -174,7 +174,7 @@ def test_k_code_paye_is_capped_at_half_gross_pay(
     response = client.post(
         "/api/v1/pay-runs",
         json=_pay_run_payload(employee["id"], tax_year, 1),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert response.status_code == 201
     line = response.json()["lines"][0]

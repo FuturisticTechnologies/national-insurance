@@ -48,3 +48,37 @@ def auth_headers(client: TestClient) -> dict[str, str]:
         "Authorization": f"Bearer {body['access_token']}",
         "X-Tenant-ID": body["tenant_id"],
     }
+
+
+@pytest.fixture
+def tenant_headers(client: TestClient, auth_headers: dict[str, str]) -> dict[str, str]:
+    """Headers scoped to an employer created just for this test.
+
+    A pay period is unique per (tenant, tax year, pay frequency, period
+    number), and the test database is shared for the whole session, so two
+    tests both running month 1 of a real tax year collide on the second one.
+
+    They used to dodge that by inventing tax years - 2031, 2041, 2051 - which
+    worked only because an unknown year silently fell back to whatever was
+    first in the reference table. That fallback is gone: a year with no
+    published rates is now rejected rather than quietly calculated with
+    another year's numbers. So isolation has to come from somewhere real, and
+    a separate employer is the honest choice - it is exactly what a second
+    customer looks like, and it leaves every figure in these tests calculated
+    against the tax year it claims.
+
+    The seeded admin is a superuser, so it can act for a tenant it holds no
+    explicit role in.
+    """
+    slug = f"test-{uuid4().hex[:12]}"
+    response = client.post(
+        "/api/v1/tenants",
+        json={
+            "name": f"Test Employer {slug}",
+            "legal_name": f"Test Employer {slug} Ltd",
+            "slug": slug,
+        },
+        headers=auth_headers,
+    )
+    assert response.status_code == 201, response.text
+    return {**auth_headers, "X-Tenant-ID": response.json()["id"]}

@@ -21,14 +21,19 @@ def _employee_payload() -> dict[str, object]:
     }
 
 
-def _pay_run_payload(employee_id: str, tax_year: int) -> dict[str, object]:
+def _pay_run_payload(
+    employee_id: str,
+    tax_year: int,
+    period: int = 6,
+) -> dict[str, object]:
+    month = f"{period:02d}"
     return {
         "tax_year": tax_year,
-        "period_number": 6,
+        "period_number": period,
         "pay_frequency": "monthly",
-        "period_start": f"{tax_year}-06-01",
-        "period_end": f"{tax_year}-06-30",
-        "payment_date": f"{tax_year}-06-30",
+        "period_start": f"{tax_year}-{month}-01",
+        "period_end": f"{tax_year}-{month}-28",
+        "payment_date": f"{tax_year}-{month}-28",
         "employee_ids": [employee_id],
         "adjustments": [
             {
@@ -53,12 +58,12 @@ def _pay_run_payload(employee_id: str, tax_year: int) -> dict[str, object]:
 
 def _create_employee_with_contract(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> dict[str, object]:
     employee = client.post(
         "/api/v1/employees",
         json=_employee_payload(),
-        headers=auth_headers,
+        headers=tenant_headers,
     )
     assert employee.status_code == 201
     employee_body = employee.json()
@@ -72,7 +77,7 @@ def _create_employee_with_contract(
             "weekly_hours": "37.50",
             "effective_from": "2026-01-01",
         },
-        headers=auth_headers | {"Idempotency-Key": f"m3-contract-{uuid4()}"},
+        headers=tenant_headers | {"Idempotency-Key": f"m3-contract-{uuid4()}"},
     )
     assert contract.status_code == 201
     return employee_body
@@ -93,17 +98,17 @@ def test_pay_runs_require_authentication(client: TestClient) -> None:
 
 def test_pay_run_calculates_earnings_deductions_and_ledger(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    employee = _create_employee_with_contract(client, auth_headers)
-    tax_year = 2031
+    employee = _create_employee_with_contract(client, tenant_headers)
+    tax_year = 2026
     payload = _pay_run_payload(employee["id"], tax_year)
     key = f"pay-run-{uuid4()}"
 
     first = client.post(
         "/api/v1/pay-runs",
         json=payload,
-        headers=auth_headers | {"Idempotency-Key": key},
+        headers=tenant_headers | {"Idempotency-Key": key},
     )
     assert first.status_code == 201
     body = first.json()
@@ -139,53 +144,53 @@ def test_pay_run_calculates_earnings_deductions_and_ledger(
     replay = client.post(
         "/api/v1/pay-runs",
         json=payload,
-        headers=auth_headers | {"Idempotency-Key": key},
+        headers=tenant_headers | {"Idempotency-Key": key},
     )
     assert replay.status_code == 201
     assert replay.json()["id"] == body["id"]
 
-    fetched = client.get(f"/api/v1/pay-runs/{body['id']}", headers=auth_headers)
+    fetched = client.get(f"/api/v1/pay-runs/{body['id']}", headers=tenant_headers)
     assert fetched.status_code == 200
     assert fetched.json()["ledger_entry_hash"] == body["ledger_entry_hash"]
 
-    ledger = client.get(f"/api/v1/pay-runs/{body['id']}/ledger", headers=auth_headers)
+    ledger = client.get(f"/api/v1/pay-runs/{body['id']}/ledger", headers=tenant_headers)
     assert ledger.status_code == 200
     assert ledger.json()[0]["payload_hash"] == body["ledger_entries"][0]["payload_hash"]
 
 
 def test_pay_run_rejects_duplicate_period_without_idempotency(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    employee = _create_employee_with_contract(client, auth_headers)
-    tax_year = 2032
+    employee = _create_employee_with_contract(client, tenant_headers)
+    tax_year = 2026
     payload = _pay_run_payload(employee["id"], tax_year)
 
-    first = client.post("/api/v1/pay-runs", json=payload, headers=auth_headers)
+    first = client.post("/api/v1/pay-runs", json=payload, headers=tenant_headers)
     assert first.status_code == 201
 
-    duplicate = client.post("/api/v1/pay-runs", json=payload, headers=auth_headers)
+    duplicate = client.post("/api/v1/pay-runs", json=payload, headers=tenant_headers)
     assert duplicate.status_code == 409
 
 
 def test_pay_run_ledger_links_successive_runs_for_tenant(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    employee = _create_employee_with_contract(client, auth_headers)
+    employee = _create_employee_with_contract(client, tenant_headers)
 
     first = client.post(
         "/api/v1/pay-runs",
-        json=_pay_run_payload(employee["id"], 2033),
-        headers=auth_headers,
+        json=_pay_run_payload(employee["id"], 2026, 6),
+        headers=tenant_headers,
     )
     assert first.status_code == 201
     first_body = first.json()
 
     second = client.post(
         "/api/v1/pay-runs",
-        json=_pay_run_payload(employee["id"], 2034),
-        headers=auth_headers,
+        json=_pay_run_payload(employee["id"], 2026, 7),
+        headers=tenant_headers,
     )
     assert second.status_code == 201
     second_body = second.json()
@@ -200,14 +205,14 @@ def test_pay_run_ledger_links_successive_runs_for_tenant(
 
 def test_pay_run_rejects_invalid_period_for_frequency(
     client: TestClient,
-    auth_headers: dict[str, str],
+    tenant_headers: dict[str, str],
 ) -> None:
-    employee = _create_employee_with_contract(client, auth_headers)
-    payload = _pay_run_payload(employee["id"], 2035) | {
+    employee = _create_employee_with_contract(client, tenant_headers)
+    payload = _pay_run_payload(employee["id"], 2026) | {
         "period_number": 13,
         "pay_frequency": "monthly",
     }
 
-    response = client.post("/api/v1/pay-runs", json=payload, headers=auth_headers)
+    response = client.post("/api/v1/pay-runs", json=payload, headers=tenant_headers)
     assert response.status_code == 422
     assert "period_number cannot exceed 12" in response.text

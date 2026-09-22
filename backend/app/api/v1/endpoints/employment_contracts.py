@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
+from app.api.v1.pagination import PageLimit, PageOffset
 from app.core.database import set_tenant_context
 from app.core.idempotency import (
     complete_idempotency_reservation,
@@ -17,7 +18,11 @@ from app.core.rbac import AccessContext, require_permission
 from app.core.tenancy import resolve_tenant_id
 from app.models.employee import Employee
 from app.models.employment import EmploymentContract
-from app.schemas.employment import EmploymentContractCreate, EmploymentContractRead
+from app.schemas.employment import (
+    EmploymentContractCreate,
+    EmploymentContractRead,
+    EmploymentContractUpdate,
+)
 
 router = APIRouter()
 
@@ -95,8 +100,8 @@ async def list_contracts(
     access: AccessContext = Depends(require_permission("contracts:manage")),
     employee_id: UUID | None = None,
     tenant_id: UUID | None = None,
-    limit: int = 100,
-    offset: int = 0,
+    limit: PageLimit = 100,
+    offset: PageOffset = 0,
 ) -> list[EmploymentContractRead]:
     db = access.db
     resolved_tenant_id = await _tenant_for_request(access, tenant_id)
@@ -166,3 +171,51 @@ async def get_contract(
             detail="Employment contract not found",
         )
     return EmploymentContractRead.model_validate(contract)
+
+
+@router.patch("/{contract_id}", response_model=EmploymentContractRead)
+async def update_contract(
+    contract_id: UUID,
+    payload: EmploymentContractUpdate,
+    access: AccessContext = Depends(require_permission("contracts:manage")),
+) -> EmploymentContractRead:
+    """Change part of a contract.
+
+    A pay run reads the contract in force on the payment date, so changing a
+    salary changes what future runs calculate. It does not change runs already
+    calculated: those recorded their own figures and the ledger hashed them.
+    """
+    db = access.db
+    contract = await db.get(EmploymentContract, contract_id)
+    if contract is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Employment contract not found",
+        )
+    await _tenant_for_request(access, contract.tenant_id)
+
+    changes = payload.model_dump(exclude_unset=True)
+    for field, value in changes.items():
+        setattr(contract, field, value)
+
+    if (
+        contract.effective_to is not None
+        and contract.effective_to < contract.effective_from
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A contract cannot end before it starts",
+        )
+
+    try:
+        await db.flush()
+        await db.refresh(contract)
+        response = EmploymentContractRead.model_validate(contract)
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="That change conflicts with another contract for this employee",
+        ) from exc
+    return response

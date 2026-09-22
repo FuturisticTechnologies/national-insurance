@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     pay_runs,
     tax_codes,
     tenants,
+    users,
 )
 
 api_router = APIRouter()
@@ -29,3 +30,4 @@ api_router.include_router(
 api_router.include_router(pay_runs.router, prefix="/pay-runs", tags=["pay-runs"])
 api_router.include_router(tax_codes.router, prefix="/tax-code-history", tags=["tax-code-history"])
 api_router.include_router(framework.router, prefix="/framework", tags=["framework"])
+api_router.include_router(users.router, prefix="/users", tags=["users"])
