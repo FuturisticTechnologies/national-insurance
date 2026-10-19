@@ -23,3 +23,48 @@ export function nextSort(current: SortState | null, key: string): SortState | nu
   }
   return current.direction === 'asc' ? { key, direction: 'desc' } : null;
 }
+
+export function isEmpty(value: unknown): boolean {
+  return value === null || value === undefined || value === '';
+}
+
+/**
+ * Orders two cell values. Numbers compare as numbers; everything else compares
+ * as text, with digit runs read as numbers so EMP-9 sorts before EMP-10, and
+ * case ignored. The en-GB locale keeps accented names where a UK reader
+ * expects them.
+ */
+export function compareValues(a: unknown, b: unknown): number {
+  if (typeof a === 'number' && typeof b === 'number') {
+    return a - b;
+  }
+  return String(a).localeCompare(String(b), 'en-GB', { numeric: true, sensitivity: 'base' });
+}
+
+/**
+ * Returns a sorted copy. Empty cells always go last, whichever direction is
+ * chosen - a job title of "-" is not "the smallest job title", and putting
+ * blanks first on a descending sort buries the rows somebody is looking for.
+ * Ties keep the order the API returned, so the sort is stable.
+ */
+export function sortRows<T>(
+  rows: readonly T[],
+  sort: SortState | null,
+  value: (row: T, key: string) => unknown,
+): T[] {
+  if (!sort) {
+    return [...rows];
+  }
+  const direction = sort.direction === 'asc' ? 1 : -1;
+  return rows
+    .map((row, index) => ({ row, index, cell: value(row, sort.key) }))
+    .sort((x, y) => {
+      const xEmpty = isEmpty(x.cell);
+      const yEmpty = isEmpty(y.cell);
+      if (xEmpty || yEmpty) {
+        return xEmpty === yEmpty ? x.index - y.index : xEmpty ? 1 : -1;
+      }
+      return compareValues(x.cell, y.cell) * direction || x.index - y.index;
+    })
+    .map(({ row }) => row);
+}
