@@ -68,3 +68,23 @@ export function sortRows<T>(
     })
     .map(({ row }) => row);
 }
+
+/**
+ * Free-text search across several fields. Every word typed has to appear
+ * somewhere in the combined text, in any order, so "smith london" narrows
+ * rather than widens. Case is ignored; a blank query matches everything.
+ */
+export function matchesQuery(
+  query: string,
+  fields: readonly (string | null | undefined)[],
+): boolean {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (terms.length === 0) {
+    return true;
+  }
+  const haystack = fields
+    .filter((f): f is string => !!f)
+    .join(' ')
+    .toLowerCase();
+  return terms.every((term) => haystack.includes(term));
+}
