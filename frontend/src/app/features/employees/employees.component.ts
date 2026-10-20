@@ -88,6 +88,38 @@ function sortValue(e: Employee, key: string): unknown {
           <p><a routerLink="/employees/new" class="pf-button">Create the first employee</a></p>
         </div>
       } @else {
+        <div class="pf-toolbar">
+          <div class="pf-field pf-toolbar__search">
+            <label for="emp-search">Search</label>
+            <input
+              id="emp-search"
+              type="search"
+              placeholder="Name, email, employee no. or NI number"
+              [value]="query()"
+              (input)="onSearch($event)"
+            />
+          </div>
+
+          <div class="pf-field">
+            <label for="emp-status">Status</label>
+            <select id="emp-status" (change)="onStatus($event)">
+              <option value="" [selected]="status() === ''">All</option>
+              @for (s of statuses(); track s) {
+                <option [value]="s" [selected]="s === status()">{{ s }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="pf-field">
+            <label for="emp-director">Directors</label>
+            <select id="emp-director" (change)="onDirector($event)">
+              <option value="" [selected]="director() === ''">Everyone</option>
+              <option value="yes" [selected]="director() === 'yes'">Directors only</option>
+              <option value="no" [selected]="director() === 'no'">Not directors</option>
+            </select>
+          </div>
+        </div>
+
         <div class="pf-table-wrap">
           <table class="pf-table">
             <thead>
