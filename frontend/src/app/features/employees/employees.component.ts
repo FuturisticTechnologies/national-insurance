@@ -124,20 +124,19 @@ function sortValue(e: Employee, key: string): unknown {
           <table class="pf-table">
             <thead>
               <tr>
-                <th>Employee</th>
-                <th>Email</th>
-                <th>Employee no.</th>
-                <th>NI</th>
-                <th>Tax</th>
-                <th>Director NI</th>
-                <th>Status</th>
-                <th>Start date</th>
-                <th>Role</th>
+                @for (c of columns; track c.key) {
+                  <th [attr.aria-sort]="ariaSort(c.key)">
+                    <button type="button" class="pf-sort" (click)="toggleSort(c.key)">
+                      {{ c.label }}
+                      <span class="pf-sort__icon" aria-hidden="true">{{ sortIcon(c.key) }}</span>
+                    </button>
+                  </th>
+                }
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              @for (e of employees(); track e.id) {
+              @for (e of visible(); track e.id) {
                 <tr>
                   <td>
                     <a [routerLink]="['/employees', e.id]" class="pf-link">
