@@ -119,6 +119,12 @@ function sortValue(e: Employee, key: string): unknown {
             </select>
           </div>
 
+          @if (filtering()) {
+            <button type="button" class="pf-button pf-button--ghost" (click)="clearFilters()">
+              Clear filters
+            </button>
+          }
+
           <p class="pf-muted pf-toolbar__count" aria-live="polite">
             {{ visible().length }} of {{ employees().length }} employees
           </p>
@@ -320,6 +326,10 @@ export class EmployeesComponent implements OnInit {
 
   onDirector(event: Event): void {
     this.update({ director: (event.target as HTMLSelectElement).value || null });
+  }
+
+  clearFilters(): void {
+    this.update({ q: null, status: null, director: null });
   }
 
   toggleSort(key: string): void {
