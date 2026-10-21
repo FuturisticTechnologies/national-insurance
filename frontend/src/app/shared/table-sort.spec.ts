@@ -50,6 +50,23 @@ describe('sortRows', () => {
     expect(ids(sortRows(rows, { ...asc, direction: 'desc' }, value))).toEqual([1, 3, 2]);
   });
 
+  it('keeps empty cells last in both directions', () => {
+    const asc = sortRows(rows, { key: 'title', direction: 'asc' }, value);
+    const desc = sortRows(rows, { key: 'title', direction: 'desc' }, value);
+    expect(ids(asc)).toEqual([1, 3, 2]);
+    expect(ids(desc)).toEqual([3, 1, 2]);
+  });
+
+  it('keeps the original order for ties', () => {
+    const tied = [
+      { id: 1, name: 'Sam', title: 'A' },
+      { id: 2, name: 'sam', title: 'B' },
+      { id: 3, name: 'SAM', title: 'C' },
+    ];
+    const sorted = sortRows(tied, { key: 'name', direction: 'desc' }, (r) => r.name);
+    expect(sorted.map((r) => r.id)).toEqual([1, 2, 3]);
+  });
+
   it('does not mutate the input', () => {
     sortRows(rows, { key: 'name', direction: 'asc' }, value);
     expect(ids(rows)).toEqual([1, 2, 3]);
