@@ -118,6 +118,10 @@ function sortValue(e: Employee, key: string): unknown {
               <option value="no" [selected]="director() === 'no'">Not directors</option>
             </select>
           </div>
+
+          <p class="pf-muted pf-toolbar__count" aria-live="polite">
+            {{ visible().length }} of {{ employees().length }} employees
+          </p>
         </div>
 
         <div class="pf-table-wrap">
@@ -165,6 +169,12 @@ function sortValue(e: Employee, key: string): unknown {
             </tbody>
           </table>
         </div>
+
+        @if (visible().length === 0) {
+          <div class="pf-empty">
+            <p>No employees match the current search and filters.</p>
+          </div>
+        }
       }
     </section>
   `,
