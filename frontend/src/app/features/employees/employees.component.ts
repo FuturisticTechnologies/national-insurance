@@ -13,6 +13,7 @@ import { catchError, of, switchMap, tap } from 'rxjs';
 
 import { ApiService, Employee } from '../../core/services/api.service';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { PaginationComponent } from '../../shared/pagination.component';
 import { SortState, matchesQuery, nextSort, sortRows } from '../../shared/table-sort';
 
 interface Column {
@@ -63,7 +64,7 @@ function sortValue(e: Employee, key: string): unknown {
 @Component({
   selector: 'pf-employees',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -184,6 +185,16 @@ function sortValue(e: Employee, key: string): unknown {
             <p>No employees match the current search and filters.</p>
           </div>
         }
+
+        <pf-pagination
+          [offset]="offset()"
+          [pageSize]="pageSize()"
+          [count]="employees().length"
+          [hasMore]="hasMore()"
+          [pageSizes]="pageSizes"
+          (pageChange)="goToOffset($event)"
+          (pageSizeChange)="setPageSize($event)"
+        />
       }
     </section>
   `,
@@ -259,6 +270,7 @@ export class EmployeesComponent {
   private readonly router = inject(Router);
 
   readonly columns = COLUMNS;
+  readonly pageSizes = PAGE_SIZES;
   readonly employees = signal<Employee[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -345,6 +357,16 @@ export class EmployeesComponent {
 
   onDirector(event: Event): void {
     this.update({ director: (event.target as HTMLSelectElement).value || null });
+  }
+
+  goToOffset(offset: number): void {
+    const page = Math.floor(offset / this.pageSize()) + 1;
+    this.update({ page: page > 1 ? String(page) : null });
+  }
+
+  setPageSize(size: number): void {
+    // A new size changes what "page 3" means, so go back to the first page.
+    this.update({ size: size === DEFAULT_PAGE_SIZE ? null : String(size), page: null });
   }
 
   clearFilters(): void {
