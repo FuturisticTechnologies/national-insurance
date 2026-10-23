@@ -134,7 +134,7 @@ function sortValue(e: Employee, key: string): unknown {
           </p>
         </div>
 
-        <div class="pf-table-wrap">
+        <div class="pf-table-wrap" [class.pf-table-wrap--busy]="busy()">
           <table class="pf-table">
             <thead>
               <tr>
@@ -234,6 +234,11 @@ function sortValue(e: Employee, key: string): unknown {
         border-radius: var(--pf-radius);
       }
 
+      .pf-table-wrap--busy {
+        opacity: 0.6;
+        transition: opacity 0.15s;
+      }
+
       .pf-table {
         min-width: 1060px;
         width: 100%;
@@ -296,6 +301,7 @@ export class EmployeesComponent {
   readonly page = computed(() => Number(this.params().get('page') ?? 1));
   readonly offset = computed(() => (this.page() - 1) * this.pageSize());
   readonly hasMore = signal(false);
+  readonly busy = signal(false);
 
   readonly statuses = computed(() =>
     [...new Set(this.employees().map((e) => e.employment_status))].sort(),
@@ -329,6 +335,7 @@ export class EmployeesComponent {
     // total, so the extra row is how the screen learns there is a next page.
     toObservable(computed(() => ({ offset: this.offset(), size: this.pageSize() })))
       .pipe(
+        tap(() => this.busy.set(true)),
         switchMap(({ offset, size }) =>
           this.api.listEmployees(size + 1, offset).pipe(
             tap((list) => {
@@ -344,7 +351,10 @@ export class EmployeesComponent {
         ),
         takeUntilDestroyed(),
       )
-      .subscribe(() => this.loading.set(false));
+      .subscribe(() => {
+        this.loading.set(false);
+        this.busy.set(false);
+      });
   }
 
   onSearch(event: Event): void {
