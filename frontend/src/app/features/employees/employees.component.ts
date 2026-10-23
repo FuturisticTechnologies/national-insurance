@@ -2,14 +2,14 @@ import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  OnInit,
   computed,
   inject,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, of, switchMap, tap } from 'rxjs';
 
 import { ApiService, Employee } from '../../core/services/api.service';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
@@ -31,6 +31,9 @@ const COLUMNS: Column[] = [
   { key: 'start', label: 'Start date' },
   { key: 'role', label: 'Role' },
 ];
+
+const PAGE_SIZES = [25, 50, 100];
+const DEFAULT_PAGE_SIZE = 25;
 
 function sortValue(e: Employee, key: string): unknown {
   switch (key) {
@@ -250,7 +253,7 @@ function sortValue(e: Employee, key: string): unknown {
     `,
   ],
 })
-export class EmployeesComponent implements OnInit {
+export class EmployeesComponent {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -276,6 +279,11 @@ export class EmployeesComponent implements OnInit {
     }
     return { key, direction: this.params().get('dir') === 'desc' ? 'desc' : 'asc' };
   });
+
+  readonly pageSize = computed(() => Number(this.params().get('size') ?? DEFAULT_PAGE_SIZE));
+  readonly page = computed(() => Number(this.params().get('page') ?? 1));
+  readonly offset = computed(() => (this.page() - 1) * this.pageSize());
+  readonly hasMore = signal(false);
 
   readonly statuses = computed(() =>
     [...new Set(this.employees().map((e) => e.employment_status))].sort(),
@@ -303,17 +311,28 @@ export class EmployeesComponent implements OnInit {
     return sortRows(filtered, this.sort(), sortValue);
   });
 
-  ngOnInit(): void {
-    this.api.listEmployees().subscribe({
-      next: (list) => {
-        this.employees.set(list);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        this.error.set(err?.message ?? 'Unknown error');
-        this.loading.set(false);
-      },
-    });
+  constructor() {
+    // Reload whenever the page or the page size in the URL changes. One row
+    // more than a page is requested: the API returns a bare array with no
+    // total, so the extra row is how the screen learns there is a next page.
+    toObservable(computed(() => ({ offset: this.offset(), size: this.pageSize() })))
+      .pipe(
+        switchMap(({ offset, size }) =>
+          this.api.listEmployees(size + 1, offset).pipe(
+            tap((list) => {
+              this.employees.set(list.slice(0, size));
+              this.hasMore.set(list.length > size);
+              this.error.set(null);
+            }),
+            catchError((err) => {
+              this.error.set(err?.message ?? 'Unknown error');
+              return of([]);
+            }),
+          ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.loading.set(false));
   }
 
   onSearch(event: Event): void {
