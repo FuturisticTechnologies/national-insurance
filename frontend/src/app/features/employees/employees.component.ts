@@ -36,6 +36,17 @@ const COLUMNS: Column[] = [
 const PAGE_SIZES = [25, 50, 100];
 const DEFAULT_PAGE_SIZE = 25;
 
+// The URL is user-editable, so ?page=abc or ?size=7 must not reach the API.
+function parsePage(value: string | null): number {
+  const page = Math.floor(Number(value));
+  return Number.isFinite(page) && page >= 1 ? page : 1;
+}
+
+function parsePageSize(value: string | null): number {
+  const size = Number(value);
+  return PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE;
+}
+
 function sortValue(e: Employee, key: string): unknown {
   switch (key) {
     case 'name':
@@ -301,8 +312,8 @@ export class EmployeesComponent {
     return { key, direction: this.params().get('dir') === 'desc' ? 'desc' : 'asc' };
   });
 
-  readonly pageSize = computed(() => Number(this.params().get('size') ?? DEFAULT_PAGE_SIZE));
-  readonly page = computed(() => Number(this.params().get('page') ?? 1));
+  readonly pageSize = computed(() => parsePageSize(this.params().get('size')));
+  readonly page = computed(() => parsePage(this.params().get('page')));
   readonly offset = computed(() => (this.page() - 1) * this.pageSize());
   readonly hasMore = signal(false);
   readonly busy = signal(false);
