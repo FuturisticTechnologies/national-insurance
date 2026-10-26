@@ -82,7 +82,7 @@ function sortValue(e: Employee, key: string): unknown {
         <p class="pf-muted">Loading...</p>
       } @else if (error()) {
         <p class="pf-error">Could not load employees: {{ error() }}</p>
-      } @else if (employees().length === 0) {
+      } @else if (employees().length === 0 && offset() === 0) {
         <div class="pf-empty">
           <p>No employees yet.</p>
           <p class="pf-muted">
@@ -182,7 +182,11 @@ function sortValue(e: Employee, key: string): unknown {
 
         @if (visible().length === 0) {
           <div class="pf-empty">
-            <p>No employees match the current search and filters.</p>
+            @if (offset() > 0 && employees().length === 0) {
+              <p>There are no employees on this page.</p>
+            } @else {
+              <p>No employees match the current search and filters.</p>
+            }
           </div>
         }
 
