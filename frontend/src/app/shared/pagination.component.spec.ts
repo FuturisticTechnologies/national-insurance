@@ -39,6 +39,11 @@ describe('previousOffset and nextOffset', () => {
     expect(previousOffset(50, 25)).toBe(25);
   });
 
+  it('works for other page sizes', () => {
+    expect(nextOffset(50, 50)).toBe(100);
+    expect(previousOffset(100, 50)).toBe(50);
+  });
+
   it('never goes below the first row', () => {
     expect(previousOffset(10, 25)).toBe(0);
     expect(previousOffset(0, 25)).toBe(0);

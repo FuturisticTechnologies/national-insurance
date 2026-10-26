@@ -141,7 +141,7 @@ function sortValue(e: Employee, key: string): unknown {
           }
 
           <p class="pf-muted pf-toolbar__count" aria-live="polite">
-            {{ visible().length }} of {{ employees().length }} employees
+            {{ visible().length }} of {{ employees().length }} employees on this page
           </p>
         </div>
 
