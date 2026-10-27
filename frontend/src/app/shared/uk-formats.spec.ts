@@ -3,6 +3,9 @@ import {
   NINO,
   PAYE_REFERENCE,
   SLUG,
+  enumLabel,
+  formatDate,
+  humanize,
   periodLabel,
   taxYearLabel,
   toSlug,
@@ -115,5 +118,50 @@ describe('periodLabel', () => {
     expect(periodLabel('weekly', 22)).toBe('Week 22');
     expect(periodLabel('fortnightly', 11)).toBe('Week 11');
     expect(periodLabel('four_weekly', 5)).toBe('Week 5');
+  });
+});
+
+describe('formatDate', () => {
+  it('writes an ISO date the UK way', () => {
+    expect(formatDate('2024-04-06')).toBe('6 Apr 2024');
+    expect(formatDate('2026-12-25')).toBe('25 Dec 2026');
+  });
+
+  it('keeps September as Sep whatever the browser locale says', () => {
+    expect(formatDate('2026-09-03')).toBe('3 Sep 2026');
+  });
+
+  it('shows the placeholder for a missing date', () => {
+    expect(formatDate(null)).toBe('-');
+    expect(formatDate(undefined, 'Open-ended')).toBe('Open-ended');
+  });
+});
+
+describe('humanize', () => {
+  it('turns a code into a readable phrase', () => {
+    expect(humanize('director_ni_method')).toBe('Director ni method');
+    expect(humanize('non-cumulative')).toBe('Non cumulative');
+  });
+});
+
+describe('enumLabel', () => {
+  it('prefers the catalogue wording', () => {
+    expect(enumLabel('four_weekly', [{ code: 'four_weekly', label: 'Every 4 weeks' }])).toBe(
+      'Every 4 weeks',
+    );
+  });
+
+  it('falls back to the built-in labels', () => {
+    expect(enumLabel('hmrc_notice')).toBe('HMRC notice');
+    expect(enumLabel('non_cumulative')).toBe('Non-cumulative');
+  });
+
+  it('humanises a code it has never seen', () => {
+    expect(enumLabel('on_leave')).toBe('On leave');
+  });
+
+  it('shows a dash for an empty value', () => {
+    expect(enumLabel(null)).toBe('-');
+    expect(enumLabel('')).toBe('-');
   });
 });
