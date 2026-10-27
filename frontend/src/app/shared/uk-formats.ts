@@ -64,3 +64,25 @@ export function periodLabel(payFrequency: string, periodNumber: number): string 
     ? `Month ${periodNumber}`
     : `Week ${periodNumber}`;
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * An API date (2024-04-06) the way a UK reader writes it: 6 Apr 2024.
+ *
+ * The string is split rather than passed through Date. new Date('2024-04-06')
+ * is midnight UTC, and anywhere west of Greenwich that is still the 5th - on
+ * a tax-year boundary that is the difference between two tax years. Month
+ * names come from the table above because en-GB's own short form of September
+ * is "Sept" in some browsers and "Sep" in others.
+ *
+ * A value that is not a date comes back untouched rather than as "NaN Undefined".
+ */
+export function formatDate(value: string | null | undefined, empty = '-'): string {
+  if (!value) {
+    return empty;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  const month = match ? MONTHS[Number(match[2]) - 1] : undefined;
+  return match && month ? `${Number(match[3])} ${month} ${match[1]}` : value;
+}
