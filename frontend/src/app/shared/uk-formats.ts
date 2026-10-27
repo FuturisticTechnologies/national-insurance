@@ -86,3 +86,47 @@ export function formatDate(value: string | null | undefined, empty = '-'): strin
   const month = match ? MONTHS[Number(match[2]) - 1] : undefined;
   return match && month ? `${Number(match[3])} ${month} ${match[1]}` : value;
 }
+
+export interface CatalogueEntry {
+  code: string;
+  label: string;
+}
+
+/**
+ * Labels for the codes the framework catalogue does not cover. Contract types
+ * and pay frequencies are in the catalogue and are looked up there first, so
+ * a new one added on the server needs no change here.
+ */
+const ENUM_LABELS: Record<string, string> = {
+  cumulative: 'Cumulative',
+  non_cumulative: 'Non-cumulative',
+  manual: 'Manual entry',
+  hmrc_notice: 'HMRC notice',
+  employee_create: 'Set when hired',
+  p45: 'P45',
+  p46: 'P46',
+  annual: 'Annual',
+  alternative: 'Alternative',
+  active: 'Active',
+  superseded: 'Superseded',
+};
+
+/** 'director_ni_method' becomes 'Director ni method' - a last resort, but readable. */
+export function humanize(code: string): string {
+  const text = code.replace(/[_-]+/g, ' ').trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : code;
+}
+
+/**
+ * The label to show for an enum code: the catalogue's own wording if it has
+ * one, then the table above, then a humanised version of the code itself.
+ */
+export function enumLabel(
+  code: string | null | undefined,
+  catalogue?: readonly CatalogueEntry[],
+): string {
+  if (!code) {
+    return '-';
+  }
+  return catalogue?.find((c) => c.code === code)?.label ?? ENUM_LABELS[code] ?? humanize(code);
+}
