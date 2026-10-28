@@ -15,6 +15,7 @@ import { ApiService, Employee } from '../../core/services/api.service';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
 import { PaginationComponent } from '../../shared/pagination.component';
 import { SortState, matchesQuery, nextSort, sortRows } from '../../shared/table-sort';
+import { enumLabel, formatDate } from '../../shared/uk-formats';
 
 interface Column {
   key: string;
@@ -120,7 +121,7 @@ function sortValue(e: Employee, key: string): unknown {
             <select id="emp-status" (change)="onStatus($event)">
               <option value="" [selected]="status() === ''">All</option>
               @for (s of statuses(); track s) {
-                <option [value]="s" [selected]="s === status()">{{ s }}</option>
+                <option [value]="s" [selected]="s === status()">{{ enumLabel(s) }}</option>
               }
             </select>
           </div>
@@ -174,13 +175,14 @@ function sortValue(e: Employee, key: string): unknown {
                   <td><code>{{ e.tax_code }}</code></td>
                   <td>
                     @if (e.is_director) {
-                      {{ e.director_ni_method }} from {{ e.director_appointment_date }}
+                      {{ enumLabel(e.director_ni_method) }} from
+                      {{ formatDate(e.director_appointment_date) }}
                     } @else {
                       -
                     }
                   </td>
-                  <td>{{ e.employment_status }}</td>
-                  <td>{{ e.employment_start_date }}</td>
+                  <td>{{ enumLabel(e.employment_status) }}</td>
+                  <td>{{ formatDate(e.employment_start_date) }}</td>
                   <td>{{ e.job_title ?? '-' }}</td>
                   <td>
                     <a [routerLink]="['/employees', e.id, 'edit']" class="pf-link">Edit</a>
@@ -291,6 +293,8 @@ export class EmployeesComponent {
 
   readonly columns = COLUMNS;
   readonly pageSizes = PAGE_SIZES;
+  readonly formatDate = formatDate;
+  readonly enumLabel = enumLabel;
   readonly employees = signal<Employee[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
