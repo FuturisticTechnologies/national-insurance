@@ -130,3 +130,34 @@ export function enumLabel(
   }
   return catalogue?.find((c) => c.code === code)?.label ?? ENUM_LABELS[code] ?? humanize(code);
 }
+
+const LONDON_PARTS = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/London',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * A timestamp in UK local time: 1 Jul 2026, 13:30.
+ *
+ * The API sends UTC. A pay run calculated at 00:30 on 1 July is 1 July in
+ * London but 30 June in UTC, and the payslip date has to be the London one.
+ * A timestamp with no offset is read as UTC, because that is what the API
+ * means by it; the browser would otherwise read it as local time.
+ */
+export function formatDateTime(value: string | null | undefined, empty = '-'): string {
+  if (!value) {
+    return empty;
+  }
+  const hasOffset = /(Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  const date = new Date(hasOffset ? value : `${value}Z`);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  const parts = Object.fromEntries(LONDON_PARTS.formatToParts(date).map((p) => [p.type, p.value]));
+  return `${Number(parts['day'])} ${MONTHS[Number(parts['month']) - 1]} ${parts['year']}, ${parts['hour']}:${parts['minute']}`;
+}
