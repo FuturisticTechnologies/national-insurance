@@ -5,6 +5,7 @@ import {
   SLUG,
   enumLabel,
   formatDate,
+  formatDateTime,
   humanize,
   periodLabel,
   taxYearLabel,
@@ -163,5 +164,28 @@ describe('enumLabel', () => {
   it('shows a dash for an empty value', () => {
     expect(enumLabel(null)).toBe('-');
     expect(enumLabel('')).toBe('-');
+  });
+});
+
+describe('formatDateTime', () => {
+  it('renders a UTC timestamp in British Summer Time', () => {
+    expect(formatDateTime('2026-07-01T12:30:00Z')).toBe('1 Jul 2026, 13:30');
+  });
+
+  it('moves a late-evening UTC time over midnight into the next London day', () => {
+    expect(formatDateTime('2026-06-30T23:30:00+00:00')).toBe('1 Jul 2026, 00:30');
+  });
+
+  it('leaves winter time alone', () => {
+    expect(formatDateTime('2026-01-15T09:05:00Z')).toBe('15 Jan 2026, 09:05');
+  });
+
+  it('reads a timestamp with no offset as UTC', () => {
+    expect(formatDateTime('2026-07-01T12:30:00')).toBe('1 Jul 2026, 13:30');
+  });
+
+  it('returns unparseable input unchanged', () => {
+    expect(formatDateTime('not a date')).toBe('not a date');
+    expect(formatDateTime(null)).toBe('-');
   });
 });
