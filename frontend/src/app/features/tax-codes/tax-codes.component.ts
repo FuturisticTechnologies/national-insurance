@@ -14,6 +14,7 @@ import {
 } from '../../core/services/api.service';
 import { describeError } from '../../shared/api-error';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { enumLabel, formatDate } from '../../shared/uk-formats';
 
 /**
  * Tax code changes, with the provenance HMRC expects.
@@ -164,16 +165,16 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
                     </a>
                   </td>
                   <td><code>{{ t.tax_code }}</code></td>
-                  <td>{{ t.tax_basis }}</td>
+                  <td>{{ enumLabel(t.tax_basis) }}</td>
                   <td>
                     <span class="pf-pill" [class.pf-pill--active]="t.status === 'active'">
-                      {{ t.status }}
+                      {{ enumLabel(t.status) }}
                     </span>
                   </td>
-                  <td>{{ t.source }}</td>
+                  <td>{{ enumLabel(t.source) }}</td>
                   <td>{{ t.notice_reference ?? '-' }}</td>
-                  <td>{{ t.effective_from }}</td>
-                  <td>{{ t.effective_to ?? 'open' }}</td>
+                  <td>{{ formatDate(t.effective_from) }}</td>
+                  <td>{{ formatDate(t.effective_to, 'Open') }}</td>
                 </tr>
               }
             </tbody>
@@ -188,6 +189,8 @@ export class TaxCodesComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
 
+  readonly formatDate = formatDate;
+  readonly enumLabel = enumLabel;
   readonly history = signal<TaxCodeHistory[]>([]);
   readonly employees = signal<Employee[]>([]);
   readonly treatments = signal<TaxCodeTreatment[]>([]);
