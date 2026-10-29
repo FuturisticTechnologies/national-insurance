@@ -132,6 +132,15 @@ describe('formatDate', () => {
     expect(formatDate('2026-09-03')).toBe('3 Sep 2026');
   });
 
+  it('drops the time from a full timestamp rather than failing', () => {
+    expect(formatDate('2024-04-06T00:00:00Z')).toBe('6 Apr 2024');
+  });
+
+  it('returns a malformed date unchanged', () => {
+    expect(formatDate('2024-13-01')).toBe('2024-13-01');
+    expect(formatDate('06/04/2024')).toBe('06/04/2024');
+  });
+
   it('shows the placeholder for a missing date', () => {
     expect(formatDate(null)).toBe('-');
     expect(formatDate(undefined, 'Open-ended')).toBe('Open-ended');

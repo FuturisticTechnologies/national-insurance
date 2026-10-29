@@ -174,7 +174,7 @@ import { enumLabel, formatDate } from '../../shared/uk-formats';
                   <td>{{ enumLabel(t.source) }}</td>
                   <td>{{ t.notice_reference ?? '-' }}</td>
                   <td>{{ formatDate(t.effective_from) }}</td>
-                  <td>{{ formatDate(t.effective_to, 'Open') }}</td>
+                  <td>{{ formatDate(t.effective_to, 'Open-ended') }}</td>
                 </tr>
               }
             </tbody>
