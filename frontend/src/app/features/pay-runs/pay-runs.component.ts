@@ -7,11 +7,13 @@ import { RouterLink } from '@angular/router';
 import {
   ApiService,
   Employee,
+  PayFrequency,
   PayRun,
   PayRunCreate,
   PayRunSummary,
   TaxYearOption,
 } from '../../core/services/api.service';
+import { enumLabel, formatDate, formatDateTime } from '../../shared/uk-formats';
 
 type AdjustmentForm = FormGroup<{
   employee_id: FormControl<string>;
@@ -212,7 +214,13 @@ type AdjustmentForm = FormGroup<{
               <dt>Employees</dt>
               <dd>{{ run.employee_count }}</dd>
               <dt>Period</dt>
-              <dd>{{ run.pay_period.pay_frequency }} #{{ run.pay_period.period_number }}</dd>
+              <dd>
+                {{ enumLabel(run.pay_period.pay_frequency, payFrequencies()) }} #{{
+                  run.pay_period.period_number
+                }}
+              </dd>
+              <dt>Payment date</dt>
+              <dd>{{ formatDate(run.pay_period.payment_date) }}</dd>
               <dt>Ledger hash</dt>
               <dd><code>{{ run.ledger_entry_hash }}</code></dd>
             </dl>
@@ -248,8 +256,8 @@ type AdjustmentForm = FormGroup<{
               <tbody>
                 @for (run of payRuns(); track run.id) {
                   <tr>
-                    <td>{{ run.calculated_at | date: 'medium' }}</td>
-                    <td>{{ run.status }}</td>
+                    <td>{{ formatDateTime(run.calculated_at) }}</td>
+                    <td>{{ enumLabel(run.status) }}</td>
                     <td>{{ run.employee_count }}</td>
                     <td>{{ money(run.gross_earnings, run.currency) }}</td>
                     <td>{{ money(run.total_paye_tax, run.currency) }}</td>
@@ -364,11 +372,11 @@ type AdjustmentForm = FormGroup<{
                 @for (entry of selectedRun()!.ledger_entries; track entry.id) {
                   <tr>
                     <td>{{ entry.sequence_number }}</td>
-                    <td>{{ entry.entry_type }}</td>
+                    <td>{{ enumLabel(entry.entry_type) }}</td>
                     <td><code>{{ shortHash(entry.payload_hash) }}</code></td>
                     <td><code>{{ shortHash(entry.previous_hash) }}</code></td>
                     <td><code>{{ shortHash(entry.entry_hash) }}</code></td>
-                    <td>{{ entry.created_at | date: 'medium' }}</td>
+                    <td>{{ formatDateTime(entry.created_at) }}</td>
                   </tr>
                 }
               </tbody>
@@ -688,7 +696,11 @@ export class PayRunsComponent implements OnInit {
   private readonly api = inject(ApiService);
 
   readonly employees = signal<Employee[]>([]);
+  readonly formatDate = formatDate;
+  readonly formatDateTime = formatDateTime;
+  readonly enumLabel = enumLabel;
   readonly taxYears = signal<TaxYearOption[]>([]);
+  readonly payFrequencies = signal<PayFrequency[]>([]);
   readonly payRuns = signal<PayRunSummary[]>([]);
   readonly selectedRun = signal<PayRun | null>(null);
   readonly loading = signal(true);
@@ -743,7 +755,10 @@ export class PayRunsComponent implements OnInit {
     // Budget adds a row to the reference table and the front end needs no
     // change at all.
     this.api.framework().subscribe({
-      next: (framework) => this.taxYears.set(framework.tax_years),
+      next: (framework) => {
+        this.taxYears.set(framework.tax_years);
+        this.payFrequencies.set(framework.pay_frequencies);
+      },
       error: () => {
         // The form still works with whatever year is already selected.
       },
