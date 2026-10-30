@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 
 /**
  * The three states every data screen has besides "here is the data": still
@@ -59,4 +59,69 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 })
 export class PfLoadingComponent {
   readonly label = input('Loading...');
+}
+
+/**
+ * A failed load. The message is expected to come from describeError, not from
+ * err.message, so a validation or permission failure reads as a sentence.
+ * Retry is on by default; a screen that cannot usefully retry turns it off.
+ */
+@Component({
+  selector: 'pf-error-banner',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="pf-banner" role="alert">
+      <div>
+        <strong>{{ title() }}</strong>
+        <p>{{ message() }}</p>
+      </div>
+      @if (retryable()) {
+        <button type="button" class="pf-banner__retry" (click)="retry.emit()">Retry</button>
+      }
+    </div>
+  `,
+  styles: [
+    `
+      .pf-banner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 14px 16px;
+        color: #7f1d1d;
+        background: #fef2f2;
+        border: 1px solid var(--pf-color-danger);
+        border-radius: var(--pf-radius);
+      }
+
+      .pf-banner p {
+        margin: 4px 0 0;
+        font-size: 14px;
+      }
+
+      .pf-banner__retry {
+        padding: 8px 16px;
+        font: inherit;
+        font-weight: 600;
+        font-size: 14px;
+        color: var(--pf-color-danger);
+        background: #fff;
+        border: 1px solid var(--pf-color-danger);
+        border-radius: var(--pf-radius);
+        cursor: pointer;
+      }
+
+      .pf-banner__retry:hover {
+        background: #fee2e2;
+      }
+    `,
+  ],
+})
+export class PfErrorBannerComponent {
+  readonly title = input('Something went wrong');
+  readonly message = input.required<string>();
+  readonly retryable = input(true);
+
+  readonly retry = output<void>();
 }
