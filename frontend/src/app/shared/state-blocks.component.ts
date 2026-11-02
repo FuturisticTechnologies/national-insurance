@@ -125,3 +125,42 @@ export class PfErrorBannerComponent {
 
   readonly retry = output<void>();
 }
+
+/**
+ * Nothing here yet. The title says so; whatever is projected inside - an
+ * explanation, a link to the screen that creates the first record - goes
+ * underneath it.
+ */
+@Component({
+  selector: 'pf-empty-state',
+  standalone: true,
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="pf-empty-state">
+      <p class="pf-empty-state__title">{{ title() }}</p>
+      <ng-content />
+    </div>
+  `,
+  styles: [
+    `
+      .pf-empty-state {
+        margin-top: 24px;
+        padding: 24px;
+        background: var(--pf-color-surface);
+        border: 1px dashed var(--pf-color-border);
+        border-radius: var(--pf-radius);
+      }
+
+      .pf-empty-state__title {
+        margin: 0 0 8px;
+        font-weight: 600;
+      }
+    `,
+  ],
+})
+export class PfEmptyStateComponent {
+  readonly title = input.required<string>();
+}
+
+/** Import this in a screen's `imports` to get all three. */
+export const PF_STATE_BLOCKS = [PfLoadingComponent, PfErrorBannerComponent, PfEmptyStateComponent];
