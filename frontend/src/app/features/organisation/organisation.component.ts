@@ -126,6 +126,12 @@ import {
           [message]="loadError()!"
           (retry)="retry()"
         />
+      } @else if (tenants().length === 0) {
+        <pf-empty-state title="No employers yet.">
+          <p class="pf-muted">
+            Employees, contracts and pay runs all belong to an employer, so create one above first.
+          </p>
+        </pf-empty-state>
       } @else {
         <div class="pf-table-wrap">
           <table class="pf-table">
