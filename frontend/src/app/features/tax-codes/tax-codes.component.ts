@@ -14,6 +14,7 @@ import {
 } from '../../core/services/api.service';
 import { describeError } from '../../shared/api-error';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { PF_STATE_BLOCKS } from '../../shared/state-blocks.component';
 import { enumLabel, formatDate } from '../../shared/uk-formats';
 
 /**
@@ -28,7 +29,7 @@ import { enumLabel, formatDate } from '../../shared/uk-formats';
 @Component({
   selector: 'pf-tax-codes',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, ...PF_STATE_BLOCKS],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -45,10 +46,10 @@ import { enumLabel, formatDate } from '../../shared/uk-formats';
       <form class="pf-card" [formGroup]="form" (ngSubmit)="submit()">
         <h2>Record a tax code</h2>
 
-        @if (error()) {
-          <p class="pf-error">{{ error() }}</p>
-        } @else if (loading()) {
-          <p class="pf-muted">Loading employees...</p>
+        @if (loading()) {
+          <pf-loading label="Loading employees..." />
+        } @else if (loadError()) {
+          <p class="pf-muted">Employees could not be loaded, so a tax code cannot be recorded yet.</p>
         } @else if (employees().length === 0) {
           <p class="pf-muted">
             No employees yet.
@@ -127,20 +128,28 @@ import { enumLabel, formatDate } from '../../shared/uk-formats';
           </div>
         }
 
+        @if (error()) {
+          <p class="pf-error">{{ error() }}</p>
+        }
         @if (created()) {
           <p class="pf-ok">Tax code recorded.</p>
         }
       </form>
 
       @if (loading()) {
-        <p class="pf-muted">Loading...</p>
+        <pf-loading label="Loading tax codes..." />
+      } @else if (loadError()) {
+        <pf-error-banner
+          title="Could not load tax codes"
+          [message]="loadError()!"
+          (retry)="retry()"
+        />
       } @else if (history().length === 0) {
-        <div class="pf-empty">
-          <p>No tax code changes recorded.</p>
+        <pf-empty-state title="No tax code changes recorded.">
           <p class="pf-muted">
             Employees are using the code on their own record until something is recorded here.
           </p>
-        </div>
+        </pf-empty-state>
       } @else {
         <div class="pf-table-wrap">
           <table class="pf-table">
@@ -192,6 +201,7 @@ export class TaxCodesComponent implements OnInit {
   readonly formatDate = formatDate;
   readonly enumLabel = enumLabel;
   readonly history = signal<TaxCodeHistory[]>([]);
+  readonly loadError = signal<string | null>(null);
   readonly employees = signal<Employee[]>([]);
   readonly treatments = signal<TaxCodeTreatment[]>([]);
   readonly loading = signal(true);
@@ -271,6 +281,12 @@ export class TaxCodesComponent implements OnInit {
     });
   }
 
+  retry(): void {
+    this.loadError.set(null);
+    this.loading.set(true);
+    this.load();
+  }
+
   private load(): void {
     forkJoin({
       history: this.api.listTaxCodeHistory(),
@@ -286,7 +302,7 @@ export class TaxCodesComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err: unknown) => {
-        this.error.set(describeError(err));
+        this.loadError.set(describeError(err));
         this.loading.set(false);
       },
     });
