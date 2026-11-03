@@ -5,6 +5,7 @@ import { RouterLink } from '@angular/router';
 import { ApiService, PayRun, PayRunSummary } from '../../core/services/api.service';
 import { describeError } from '../../shared/api-error';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { PF_STATE_BLOCKS } from '../../shared/state-blocks.component';
 import { periodLabel, taxYearLabel } from '../../shared/uk-formats';
 
 /**
@@ -20,7 +21,7 @@ import { periodLabel, taxYearLabel } from '../../shared/uk-formats';
 @Component({
   selector: 'pf-payslips',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, ...PF_STATE_BLOCKS],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -35,15 +36,14 @@ import { periodLabel, taxYearLabel } from '../../shared/uk-formats';
       </header>
 
       @if (loading()) {
-        <p class="pf-muted">Loading...</p>
+        <pf-loading label="Loading pay runs..." />
       } @else if (error()) {
-        <p class="pf-error">{{ error() }}</p>
+        <pf-error-banner title="Could not load payslips" [message]="error()!" (retry)="retry()" />
       } @else if (runs().length === 0) {
-        <div class="pf-empty">
-          <p>No payroll has been run yet.</p>
+        <pf-empty-state title="No payroll has been run yet.">
           <p class="pf-muted">Payslips appear once a pay run has been calculated.</p>
           <p><a routerLink="/pay-runs" class="pf-button">Go to payroll runs</a></p>
-        </div>
+        </pf-empty-state>
       } @else {
         <div class="pf-card">
           <div class="pf-field">
@@ -60,7 +60,7 @@ import { periodLabel, taxYearLabel } from '../../shared/uk-formats';
         </div>
 
         @if (loadingRun()) {
-          <p class="pf-muted">Loading run...</p>
+          <pf-loading label="Loading run..." />
         } @else if (run(); as r) {
           <div class="pf-table-wrap">
             <table class="pf-table">
@@ -152,6 +152,22 @@ export class PayslipsComponent implements OnInit {
   readonly error = signal<string | null>(null);
 
   ngOnInit(): void {
+    this.loadRuns();
+  }
+
+  /** Retries whichever load failed: the run list, or the run that was selected. */
+  retry(): void {
+    this.error.set(null);
+    const id = this.selectedId();
+    if (id) {
+      this.load(id);
+    } else {
+      this.loading.set(true);
+      this.loadRuns();
+    }
+  }
+
+  private loadRuns(): void {
     this.api.listPayRuns().subscribe({
       next: (runs) => {
         // Newest first, so the run somebody just calculated is the default.
