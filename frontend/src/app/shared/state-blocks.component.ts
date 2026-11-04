@@ -85,6 +85,8 @@ export class PfLoadingComponent {
     `
       .pf-banner {
         display: flex;
+        flex-wrap: wrap;
+        margin-top: 24px;
         align-items: center;
         justify-content: space-between;
         gap: 16px;
