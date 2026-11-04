@@ -236,18 +236,6 @@ function sortValue(e: Employee, key: string): unknown {
         margin: 0;
       }
 
-      .pf-error {
-        color: var(--pf-color-danger);
-      }
-
-      .pf-empty {
-        margin-top: 24px;
-        padding: 24px;
-        background: var(--pf-color-surface);
-        border: 1px dashed var(--pf-color-border);
-        border-radius: var(--pf-radius);
-      }
-
       .pf-table-wrap {
         margin-top: 24px;
         overflow-x: auto;
