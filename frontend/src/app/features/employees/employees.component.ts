@@ -101,14 +101,13 @@ function sortValue(e: Employee, key: string): unknown {
           (retry)="retry()"
         />
       } @else if (employees().length === 0 && offset() === 0) {
-        <div class="pf-empty">
-          <p>No employees yet.</p>
+        <pf-empty-state title="No employees yet.">
           <p class="pf-muted">
             Contracts, tax codes and pay runs all hang off an employee, so this is the place to
             start.
           </p>
           <p><a routerLink="/employees/new" class="pf-button">Create the first employee</a></p>
-        </div>
+        </pf-empty-state>
       } @else {
         <div class="pf-toolbar">
           <div class="pf-field pf-toolbar__search">
@@ -200,13 +199,13 @@ function sortValue(e: Employee, key: string): unknown {
         </div>
 
         @if (visible().length === 0) {
-          <div class="pf-empty">
-            @if (offset() > 0 && employees().length === 0) {
-              <p>There are no employees on this page.</p>
-            } @else {
-              <p>No employees match the current search and filters.</p>
-            }
-          </div>
+          <pf-empty-state
+            [title]="
+              offset() > 0 && employees().length === 0
+                ? 'There are no employees on this page.'
+                : 'No employees match the current search and filters.'
+            "
+          />
         }
 
         <pf-pagination
