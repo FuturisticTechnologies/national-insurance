@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 
 import { AuthService } from './core/services/auth.service';
+import { ToastHostComponent } from './shared/toast-host.component';
 
 interface NavItem {
   label: string;
@@ -48,7 +49,7 @@ const NAV: NavItem[] = [
 @Component({
   selector: 'pf-root',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, ToastHostComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="pf-shell">
@@ -87,6 +88,8 @@ const NAV: NavItem[] = [
         <router-outlet />
       </main>
     </div>
+
+    <pf-toast-host />
   `,
   styles: [
     `
