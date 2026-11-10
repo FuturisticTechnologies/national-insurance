@@ -64,6 +64,27 @@ import { ToastService } from '../core/services/toast.service';
         pointer-events: auto;
       }
 
+      @keyframes pf-toast-in {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .pf-toast {
+          animation: pf-toast-in 0.18s ease-out;
+        }
+      }
+
+      @media (max-width: 760px) {
+        .pf-toasts {
+          right: 24px;
+          left: 24px;
+          width: auto;
+        }
+      }
+
       .pf-toast--success {
         border-left-color: var(--pf-color-accent);
       }
