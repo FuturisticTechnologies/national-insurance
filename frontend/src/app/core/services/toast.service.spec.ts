@@ -47,6 +47,23 @@ describe('ToastService', () => {
     expect(service.toasts().length).toBe(0);
   });
 
+  it('does not stack an identical message', () => {
+    const first = service.error('Cannot reach the server.');
+    const second = service.error('Cannot reach the server.');
+    expect(second).toBe(first);
+    expect(service.toasts().length).toBe(1);
+  });
+
+  it('restarts the timer when a message repeats', () => {
+    service.error('Cannot reach the server.');
+    jasmine.clock().tick(7000);
+    service.error('Cannot reach the server.');
+    jasmine.clock().tick(7000);
+    expect(service.toasts().length).toBe(1);
+    jasmine.clock().tick(1000);
+    expect(service.toasts().length).toBe(0);
+  });
+
   it('shows at most four toasts, dropping the oldest', () => {
     for (let i = 1; i <= 5; i++) {
       service.info(`Message ${i}`);

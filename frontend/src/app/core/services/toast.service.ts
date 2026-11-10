@@ -43,6 +43,15 @@ export class ToastService {
 
   /** A duration of 0 keeps the toast until it is dismissed. */
   show(kind: ToastKind, message: string, durationMs = DURATION_MS[kind]): number {
+    // A failing request that is retried, or several that fail together when
+    // the network drops, would otherwise stack the same message four deep.
+    // Repeating one just keeps the existing toast on screen a little longer.
+    const existing = this.toasts().find((t) => t.kind === kind && t.message === message);
+    if (existing) {
+      this.schedule(existing.id, durationMs);
+      return existing.id;
+    }
+
     const id = this.nextId++;
     this.toasts.update((list) => [...list, { id, kind, message }].slice(-MAX_VISIBLE));
     this.prune();
