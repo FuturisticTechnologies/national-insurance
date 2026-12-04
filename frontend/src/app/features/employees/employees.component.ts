@@ -1,10 +1,61 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ApiService, Employee } from '../../core/services/api.service';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { SortState, matchesQuery, nextSort, sortRows } from '../../shared/table-sort';
+
+interface Column {
+  key: string;
+  label: string;
+}
+
+const COLUMNS: Column[] = [
+  { key: 'name', label: 'Employee' },
+  { key: 'email', label: 'Email' },
+  { key: 'number', label: 'Employee no.' },
+  { key: 'ni', label: 'NI' },
+  { key: 'tax', label: 'Tax' },
+  { key: 'director', label: 'Director NI' },
+  { key: 'status', label: 'Status' },
+  { key: 'start', label: 'Start date' },
+  { key: 'role', label: 'Role' },
+];
+
+function sortValue(e: Employee, key: string): unknown {
+  switch (key) {
+    case 'name':
+      return `${e.last_name} ${e.first_name}`;
+    case 'email':
+      return e.email;
+    case 'number':
+      return e.employee_number;
+    case 'ni':
+      return e.national_insurance_number;
+    case 'tax':
+      return e.tax_code;
+    case 'director':
+      return e.is_director ? 1 : 0;
+    case 'status':
+      return e.employment_status;
+    case 'start':
+      return e.employment_start_date;
+    case 'role':
+      return e.job_title;
+    default:
+      return null;
+  }
+}
 
 @Component({
   selector: 'pf-employees',
@@ -37,24 +88,65 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
           <p><a routerLink="/employees/new" class="pf-button">Create the first employee</a></p>
         </div>
       } @else {
+        <div class="pf-toolbar">
+          <div class="pf-field pf-toolbar__search">
+            <label for="emp-search">Search</label>
+            <input
+              id="emp-search"
+              type="search"
+              placeholder="Name, email, employee no. or NI number"
+              [value]="query()"
+              (input)="onSearch($event)"
+            />
+          </div>
+
+          <div class="pf-field">
+            <label for="emp-status">Status</label>
+            <select id="emp-status" (change)="onStatus($event)">
+              <option value="" [selected]="status() === ''">All</option>
+              @for (s of statuses(); track s) {
+                <option [value]="s" [selected]="s === status()">{{ s }}</option>
+              }
+            </select>
+          </div>
+
+          <div class="pf-field">
+            <label for="emp-director">Directors</label>
+            <select id="emp-director" (change)="onDirector($event)">
+              <option value="" [selected]="director() === ''">Everyone</option>
+              <option value="yes" [selected]="director() === 'yes'">Directors only</option>
+              <option value="no" [selected]="director() === 'no'">Not directors</option>
+            </select>
+          </div>
+
+          @if (filtering()) {
+            <button type="button" class="pf-button pf-button--ghost" (click)="clearFilters()">
+              Clear filters
+            </button>
+          }
+
+          <p class="pf-muted pf-toolbar__count" aria-live="polite">
+            {{ visible().length }} of {{ employees().length }} employees
+          </p>
+        </div>
+
         <div class="pf-table-wrap">
           <table class="pf-table">
             <thead>
               <tr>
-                <th>Employee</th>
-                <th>Email</th>
-                <th>Employee no.</th>
-                <th>NI</th>
-                <th>Tax</th>
-                <th>Director NI</th>
-                <th>Status</th>
-                <th>Start date</th>
-                <th>Role</th>
+                @for (c of columns; track c.key) {
+                  <th [attr.aria-sort]="ariaSort(c.key)">
+                    <button type="button" class="pf-sort" (click)="toggleSort(c.key)">
+                      {{ c.label }}
+                      <span class="pf-sort__icon" aria-hidden="true">{{ sortIcon(c.key) }}</span>
+                    </button>
+                  </th>
+                }
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              @for (e of employees(); track e.id) {
+              @for (e of visible(); track e.id) {
                 <tr>
                   <td>
                     <a [routerLink]="['/employees', e.id]" class="pf-link">
@@ -83,6 +175,12 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
             </tbody>
           </table>
         </div>
+
+        @if (visible().length === 0) {
+          <div class="pf-empty">
+            <p>No employees match the current search and filters.</p>
+          </div>
+        }
       }
     </section>
   `,
@@ -154,10 +252,56 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
 })
 export class EmployeesComponent implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
+  readonly columns = COLUMNS;
   readonly employees = signal<Employee[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+
+  // The query string is the single source of truth for the view, so a shared
+  // link or a refresh lands on the same filtered, sorted list.
+  private readonly params = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
+
+  readonly query = computed(() => this.params().get('q') ?? '');
+  readonly status = computed(() => this.params().get('status') ?? '');
+  readonly director = computed(() => this.params().get('director') ?? '');
+  readonly sort = computed<SortState | null>(() => {
+    const key = this.params().get('sort');
+    if (!key || !COLUMNS.some((c) => c.key === key)) {
+      return null;
+    }
+    return { key, direction: this.params().get('dir') === 'desc' ? 'desc' : 'asc' };
+  });
+
+  readonly statuses = computed(() =>
+    [...new Set(this.employees().map((e) => e.employment_status))].sort(),
+  );
+
+  readonly filtering = computed(
+    () => this.query().trim() !== '' || this.status() !== '' || this.director() !== '',
+  );
+
+  readonly visible = computed(() => {
+    const query = this.query();
+    const status = this.status();
+    const director = this.director();
+    const filtered = this.employees().filter(
+      (e) =>
+        (!status || e.employment_status === status) &&
+        (director === '' || (director === 'yes') === e.is_director) &&
+        matchesQuery(query, [
+          `${e.first_name} ${e.last_name}`,
+          e.email,
+          e.employee_number,
+          e.national_insurance_number,
+        ]),
+    );
+    return sortRows(filtered, this.sort(), sortValue);
+  });
 
   ngOnInit(): void {
     this.api.listEmployees().subscribe({
@@ -169,6 +313,53 @@ export class EmployeesComponent implements OnInit {
         this.error.set(err?.message ?? 'Unknown error');
         this.loading.set(false);
       },
+    });
+  }
+
+  onSearch(event: Event): void {
+    this.update({ q: (event.target as HTMLInputElement).value || null });
+  }
+
+  onStatus(event: Event): void {
+    this.update({ status: (event.target as HTMLSelectElement).value || null });
+  }
+
+  onDirector(event: Event): void {
+    this.update({ director: (event.target as HTMLSelectElement).value || null });
+  }
+
+  clearFilters(): void {
+    this.update({ q: null, status: null, director: null });
+  }
+
+  toggleSort(key: string): void {
+    const next = nextSort(this.sort(), key);
+    this.update({ sort: next?.key ?? null, dir: next?.direction ?? null });
+  }
+
+  ariaSort(key: string): 'ascending' | 'descending' | 'none' {
+    const sort = this.sort();
+    if (sort?.key !== key) {
+      return 'none';
+    }
+    return sort.direction === 'asc' ? 'ascending' : 'descending';
+  }
+
+  sortIcon(key: string): string {
+    const sort = this.sort();
+    if (sort?.key !== key) {
+      return '↕';
+    }
+    return sort.direction === 'asc' ? '▲' : '▼';
+  }
+
+  private update(changes: Record<string, string | null>): void {
+    // replaceUrl keeps every keystroke out of the back-button history.
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: changes,
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
     });
   }
 }
