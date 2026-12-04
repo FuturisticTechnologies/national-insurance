@@ -2,17 +2,18 @@ import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
-  OnInit,
   computed,
   inject,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, of, switchMap, tap } from 'rxjs';
 
 import { ApiService, Employee } from '../../core/services/api.service';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { PaginationComponent } from '../../shared/pagination.component';
 import { SortState, matchesQuery, nextSort, sortRows } from '../../shared/table-sort';
 
 interface Column {
@@ -31,6 +32,20 @@ const COLUMNS: Column[] = [
   { key: 'start', label: 'Start date' },
   { key: 'role', label: 'Role' },
 ];
+
+const PAGE_SIZES = [25, 50, 100];
+const DEFAULT_PAGE_SIZE = 25;
+
+// The URL is user-editable, so ?page=abc or ?size=7 must not reach the API.
+function parsePage(value: string | null): number {
+  const page = Math.floor(Number(value));
+  return Number.isFinite(page) && page >= 1 ? page : 1;
+}
+
+function parsePageSize(value: string | null): number {
+  const size = Number(value);
+  return PAGE_SIZES.includes(size) ? size : DEFAULT_PAGE_SIZE;
+}
 
 function sortValue(e: Employee, key: string): unknown {
   switch (key) {
@@ -60,7 +75,7 @@ function sortValue(e: Employee, key: string): unknown {
 @Component({
   selector: 'pf-employees',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, PaginationComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -78,7 +93,7 @@ function sortValue(e: Employee, key: string): unknown {
         <p class="pf-muted">Loading...</p>
       } @else if (error()) {
         <p class="pf-error">Could not load employees: {{ error() }}</p>
-      } @else if (employees().length === 0) {
+      } @else if (employees().length === 0 && offset() === 0) {
         <div class="pf-empty">
           <p>No employees yet.</p>
           <p class="pf-muted">
@@ -126,11 +141,11 @@ function sortValue(e: Employee, key: string): unknown {
           }
 
           <p class="pf-muted pf-toolbar__count" aria-live="polite">
-            {{ visible().length }} of {{ employees().length }} employees
+            {{ visible().length }} of {{ employees().length }} employees on this page
           </p>
         </div>
 
-        <div class="pf-table-wrap">
+        <div class="pf-table-wrap" [class.pf-table-wrap--busy]="busy()">
           <table class="pf-table">
             <thead>
               <tr>
@@ -178,9 +193,23 @@ function sortValue(e: Employee, key: string): unknown {
 
         @if (visible().length === 0) {
           <div class="pf-empty">
-            <p>No employees match the current search and filters.</p>
+            @if (offset() > 0 && employees().length === 0) {
+              <p>There are no employees on this page.</p>
+            } @else {
+              <p>No employees match the current search and filters.</p>
+            }
           </div>
         }
+
+        <pf-pagination
+          [offset]="offset()"
+          [pageSize]="pageSize()"
+          [count]="employees().length"
+          [hasMore]="hasMore()"
+          [pageSizes]="pageSizes"
+          (pageChange)="goToOffset($event)"
+          (pageSizeChange)="setPageSize($event)"
+        />
       }
     </section>
   `,
@@ -220,6 +249,11 @@ function sortValue(e: Employee, key: string): unknown {
         border-radius: var(--pf-radius);
       }
 
+      .pf-table-wrap--busy {
+        opacity: 0.6;
+        transition: opacity 0.15s;
+      }
+
       .pf-table {
         min-width: 1060px;
         width: 100%;
@@ -250,12 +284,13 @@ function sortValue(e: Employee, key: string): unknown {
     `,
   ],
 })
-export class EmployeesComponent implements OnInit {
+export class EmployeesComponent {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
   readonly columns = COLUMNS;
+  readonly pageSizes = PAGE_SIZES;
   readonly employees = signal<Employee[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -276,6 +311,12 @@ export class EmployeesComponent implements OnInit {
     }
     return { key, direction: this.params().get('dir') === 'desc' ? 'desc' : 'asc' };
   });
+
+  readonly pageSize = computed(() => parsePageSize(this.params().get('size')));
+  readonly page = computed(() => parsePage(this.params().get('page')));
+  readonly offset = computed(() => (this.page() - 1) * this.pageSize());
+  readonly hasMore = signal(false);
+  readonly busy = signal(false);
 
   readonly statuses = computed(() =>
     [...new Set(this.employees().map((e) => e.employment_status))].sort(),
@@ -303,17 +344,32 @@ export class EmployeesComponent implements OnInit {
     return sortRows(filtered, this.sort(), sortValue);
   });
 
-  ngOnInit(): void {
-    this.api.listEmployees().subscribe({
-      next: (list) => {
-        this.employees.set(list);
+  constructor() {
+    // Reload whenever the page or the page size in the URL changes. One row
+    // more than a page is requested: the API returns a bare array with no
+    // total, so the extra row is how the screen learns there is a next page.
+    toObservable(computed(() => ({ offset: this.offset(), size: this.pageSize() })))
+      .pipe(
+        tap(() => this.busy.set(true)),
+        switchMap(({ offset, size }) =>
+          this.api.listEmployees(size + 1, offset).pipe(
+            tap((list) => {
+              this.employees.set(list.slice(0, size));
+              this.hasMore.set(list.length > size);
+              this.error.set(null);
+            }),
+            catchError((err) => {
+              this.error.set(err?.message ?? 'Unknown error');
+              return of([]);
+            }),
+          ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => {
         this.loading.set(false);
-      },
-      error: (err) => {
-        this.error.set(err?.message ?? 'Unknown error');
-        this.loading.set(false);
-      },
-    });
+        this.busy.set(false);
+      });
   }
 
   onSearch(event: Event): void {
@@ -326,6 +382,16 @@ export class EmployeesComponent implements OnInit {
 
   onDirector(event: Event): void {
     this.update({ director: (event.target as HTMLSelectElement).value || null });
+  }
+
+  goToOffset(offset: number): void {
+    const page = Math.floor(offset / this.pageSize()) + 1;
+    this.update({ page: page > 1 ? String(page) : null });
+  }
+
+  setPageSize(size: number): void {
+    // A new size changes what "page 3" means, so go back to the first page.
+    this.update({ size: size === DEFAULT_PAGE_SIZE ? null : String(size), page: null });
   }
 
   clearFilters(): void {

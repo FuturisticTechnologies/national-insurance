@@ -335,9 +335,12 @@ export class ApiService {
    * that, so a screen that wants "all employees" has to say how many. Left at
    * the default, the employee list silently stopped at 100 of 103 - the sort
    * of wrong that looks right.
+   *
+   * The Employees screen pages through the list with limit and offset; other
+   * screens only need the whole workforce for a dropdown and keep the default.
    */
-  listEmployees(limit = 500): Observable<Employee[]> {
-    return this.http.get<Employee[]>(`${this.base}/employees?limit=${limit}`);
+  listEmployees(limit = 500, offset = 0): Observable<Employee[]> {
+    return this.http.get<Employee[]>(`${this.base}/employees?limit=${limit}&offset=${offset}`);
   }
 
   listTenants(): Observable<Tenant[]> {
