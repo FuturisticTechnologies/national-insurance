@@ -15,6 +15,7 @@ import {
 } from '../../core/services/api.service';
 import { describeError } from '../../shared/api-error';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { enumLabel, formatDate } from '../../shared/uk-formats';
 
 /**
  * Employment contracts: the record that says what somebody is paid and how
@@ -180,14 +181,14 @@ import { PF_PAGE_STYLES } from '../../shared/page-styles';
                       {{ employeeName(c.employee_id) }}
                     </a>
                   </td>
-                  <td>{{ c.contract_type }}</td>
-                  <td>{{ c.pay_frequency }}</td>
+                  <td>{{ enumLabel(c.contract_type, contractTypes()) }}</td>
+                  <td>{{ enumLabel(c.pay_frequency, payFrequencies()) }}</td>
                   <td class="pf-num">
                     {{ c.annual_salary ? (+c.annual_salary | currency: c.currency) : '-' }}
                   </td>
                   <td class="pf-num">{{ c.weekly_hours ?? '-' }}</td>
-                  <td>{{ c.effective_from }}</td>
-                  <td>{{ c.effective_to ?? 'open' }}</td>
+                  <td>{{ formatDate(c.effective_from) }}</td>
+                  <td>{{ formatDate(c.effective_to, 'Open-ended') }}</td>
                   <td>{{ c.is_primary ? 'Yes' : 'No' }}</td>
                 </tr>
               }
@@ -203,6 +204,8 @@ export class ContractsComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
 
+  readonly formatDate = formatDate;
+  readonly enumLabel = enumLabel;
   readonly contracts = signal<EmploymentContract[]>([]);
   readonly employees = signal<Employee[]>([]);
   readonly contractTypes = signal<CatalogItem[]>([]);
