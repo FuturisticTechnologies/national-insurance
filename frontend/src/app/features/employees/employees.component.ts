@@ -12,8 +12,10 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, of, switchMap, tap } from 'rxjs';
 
 import { ApiService, Employee } from '../../core/services/api.service';
+import { describeError } from '../../shared/api-error';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
 import { PaginationComponent } from '../../shared/pagination.component';
+import { PF_STATE_BLOCKS } from '../../shared/state-blocks.component';
 import { SortState, matchesQuery, nextSort, sortRows } from '../../shared/table-sort';
 import { enumLabel, formatDate } from '../../shared/uk-formats';
 
@@ -76,7 +78,7 @@ function sortValue(e: Employee, key: string): unknown {
 @Component({
   selector: 'pf-employees',
   standalone: true,
-  imports: [CommonModule, RouterLink, PaginationComponent],
+  imports: [CommonModule, RouterLink, PaginationComponent, ...PF_STATE_BLOCKS],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -91,18 +93,21 @@ function sortValue(e: Employee, key: string): unknown {
       </header>
 
       @if (loading()) {
-        <p class="pf-muted">Loading...</p>
+        <pf-loading label="Loading employees..." />
       } @else if (error()) {
-        <p class="pf-error">Could not load employees: {{ error() }}</p>
+        <pf-error-banner
+          title="Could not load employees"
+          [message]="error()!"
+          (retry)="retry()"
+        />
       } @else if (employees().length === 0 && offset() === 0) {
-        <div class="pf-empty">
-          <p>No employees yet.</p>
+        <pf-empty-state title="No employees yet.">
           <p class="pf-muted">
             Contracts, tax codes and pay runs all hang off an employee, so this is the place to
             start.
           </p>
           <p><a routerLink="/employees/new" class="pf-button">Create the first employee</a></p>
-        </div>
+        </pf-empty-state>
       } @else {
         <div class="pf-toolbar">
           <div class="pf-field pf-toolbar__search">
@@ -194,13 +199,13 @@ function sortValue(e: Employee, key: string): unknown {
         </div>
 
         @if (visible().length === 0) {
-          <div class="pf-empty">
-            @if (offset() > 0 && employees().length === 0) {
-              <p>There are no employees on this page.</p>
-            } @else {
-              <p>No employees match the current search and filters.</p>
-            }
-          </div>
+          <pf-empty-state
+            [title]="
+              offset() > 0 && employees().length === 0
+                ? 'There are no employees on this page.'
+                : 'No employees match the current search and filters.'
+            "
+          />
         }
 
         <pf-pagination
@@ -229,18 +234,6 @@ function sortValue(e: Employee, key: string): unknown {
       .pf-muted {
         color: var(--pf-color-ink-muted);
         margin: 0;
-      }
-
-      .pf-error {
-        color: var(--pf-color-danger);
-      }
-
-      .pf-empty {
-        margin-top: 24px;
-        padding: 24px;
-        background: var(--pf-color-surface);
-        border: 1px dashed var(--pf-color-border);
-        border-radius: var(--pf-radius);
       }
 
       .pf-table-wrap {
@@ -321,6 +314,7 @@ export class EmployeesComponent {
   readonly offset = computed(() => (this.page() - 1) * this.pageSize());
   readonly hasMore = signal(false);
   readonly busy = signal(false);
+  private readonly reloadTick = signal(0);
 
   readonly statuses = computed(() =>
     [...new Set(this.employees().map((e) => e.employment_status))].sort(),
@@ -352,7 +346,9 @@ export class EmployeesComponent {
     // Reload whenever the page or the page size in the URL changes. One row
     // more than a page is requested: the API returns a bare array with no
     // total, so the extra row is how the screen learns there is a next page.
-    toObservable(computed(() => ({ offset: this.offset(), size: this.pageSize() })))
+    toObservable(
+      computed(() => ({ offset: this.offset(), size: this.pageSize(), tick: this.reloadTick() })),
+    )
       .pipe(
         tap(() => this.busy.set(true)),
         switchMap(({ offset, size }) =>
@@ -363,7 +359,7 @@ export class EmployeesComponent {
               this.error.set(null);
             }),
             catchError((err) => {
-              this.error.set(err?.message ?? 'Unknown error');
+              this.error.set(describeError(err));
               return of([]);
             }),
           ),
@@ -374,6 +370,13 @@ export class EmployeesComponent {
         this.loading.set(false);
         this.busy.set(false);
       });
+  }
+
+  /** Retry after a failed load: the tick makes the load pipeline run again. */
+  retry(): void {
+    this.error.set(null);
+    this.loading.set(true);
+    this.reloadTick.update((n) => n + 1);
   }
 
   onSearch(event: Event): void {

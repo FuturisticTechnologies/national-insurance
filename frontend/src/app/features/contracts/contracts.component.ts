@@ -15,6 +15,7 @@ import {
 } from '../../core/services/api.service';
 import { describeError } from '../../shared/api-error';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { PF_STATE_BLOCKS } from '../../shared/state-blocks.component';
 import { enumLabel, formatDate } from '../../shared/uk-formats';
 
 /**
@@ -28,7 +29,7 @@ import { enumLabel, formatDate } from '../../shared/uk-formats';
 @Component({
   selector: 'pf-contracts',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, ...PF_STATE_BLOCKS],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -152,12 +153,17 @@ import { enumLabel, formatDate } from '../../shared/uk-formats';
       </form>
 
       @if (loading()) {
-        <p class="pf-muted">Loading...</p>
+        <pf-loading label="Loading contracts..." />
+      } @else if (loadError()) {
+        <pf-error-banner
+          title="Could not load contracts"
+          [message]="loadError()!"
+          (retry)="retry()"
+        />
       } @else if (contracts().length === 0) {
-        <div class="pf-empty">
-          <p>No contracts recorded yet.</p>
+        <pf-empty-state title="No contracts recorded yet.">
           <p class="pf-muted">Employees without a contract are skipped by the payroll engine.</p>
-        </div>
+        </pf-empty-state>
       } @else {
         <div class="pf-table-wrap">
           <table class="pf-table">
@@ -207,6 +213,7 @@ export class ContractsComponent implements OnInit {
   readonly formatDate = formatDate;
   readonly enumLabel = enumLabel;
   readonly contracts = signal<EmploymentContract[]>([]);
+  readonly loadError = signal<string | null>(null);
   readonly employees = signal<Employee[]>([]);
   readonly contractTypes = signal<CatalogItem[]>([]);
   readonly payFrequencies = signal<PayFrequency[]>([]);
@@ -288,6 +295,12 @@ export class ContractsComponent implements OnInit {
     });
   }
 
+  retry(): void {
+    this.loadError.set(null);
+    this.loading.set(true);
+    this.load();
+  }
+
   private load(): void {
     forkJoin({
       contracts: this.api.listContracts(),
@@ -304,7 +317,7 @@ export class ContractsComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err: unknown) => {
-        this.error.set(describeError(err));
+        this.loadError.set(describeError(err));
         this.loading.set(false);
       },
     });
