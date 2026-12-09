@@ -7,6 +7,7 @@ import { catchError } from 'rxjs/operators';
 import { ApiService, PayFrequency, Tenant, TenantCreate } from '../../core/services/api.service';
 import { describeError } from '../../shared/api-error';
 import { PF_PAGE_STYLES } from '../../shared/page-styles';
+import { PF_STATE_BLOCKS } from '../../shared/state-blocks.component';
 import {
   ACCOUNTS_OFFICE_REFERENCE,
   PAYE_REFERENCE,
@@ -26,7 +27,7 @@ import {
 @Component({
   selector: 'pf-organisation',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, ...PF_STATE_BLOCKS],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="pf-page">
@@ -118,7 +119,19 @@ import {
       </form>
 
       @if (loading()) {
-        <p class="pf-muted">Loading...</p>
+        <pf-loading label="Loading employers..." />
+      } @else if (loadError()) {
+        <pf-error-banner
+          title="Could not load employers"
+          [message]="loadError()!"
+          (retry)="retry()"
+        />
+      } @else if (tenants().length === 0) {
+        <pf-empty-state title="No employers yet.">
+          <p class="pf-muted">
+            Employees, contracts and pay runs all belong to an employer, so create one above first.
+          </p>
+        </pf-empty-state>
       } @else {
         <div class="pf-table-wrap">
           <table class="pf-table">
@@ -163,6 +176,7 @@ export class OrganisationComponent implements OnInit {
   private readonly api = inject(ApiService);
 
   readonly tenants = signal<Tenant[]>([]);
+  readonly loadError = signal<string | null>(null);
   readonly payFrequencies = signal<PayFrequency[]>([]);
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -243,6 +257,12 @@ export class OrganisationComponent implements OnInit {
     });
   }
 
+  retry(): void {
+    this.loadError.set(null);
+    this.loading.set(true);
+    this.load();
+  }
+
   private load(): void {
     forkJoin({
       tenants: this.api.listTenants(),
@@ -256,7 +276,7 @@ export class OrganisationComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err: unknown) => {
-        this.error.set(describeError(err));
+        this.loadError.set(describeError(err));
         this.loading.set(false);
       },
     });

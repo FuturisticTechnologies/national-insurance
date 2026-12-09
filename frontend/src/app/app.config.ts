@@ -4,6 +4,7 @@ import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/
 
 import { apiBaseUrlInterceptor } from './core/interceptors/api-base-url.interceptor';
 import { authTokenInterceptor } from './core/interceptors/auth-token.interceptor';
+import { httpErrorInterceptor } from './core/interceptors/http-error.interceptor';
 import { appRoutes } from './app.routes';
 
 export const appConfig: ApplicationConfig = {
@@ -12,7 +13,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(appRoutes, withComponentInputBinding()),
     provideHttpClient(
       withFetch(),
-      withInterceptors([apiBaseUrlInterceptor, authTokenInterceptor]),
+      withInterceptors([apiBaseUrlInterceptor, authTokenInterceptor, httpErrorInterceptor]),
     ),
   ],
 };

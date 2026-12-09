@@ -106,6 +106,53 @@ export const PF_PAGE_STYLES = `
     }
   }
 
+  .pf-toolbar {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-top: 24px;
+  }
+
+  .pf-toolbar__search {
+    flex: 1 1 280px;
+  }
+
+  .pf-toolbar__count {
+    margin-left: auto;
+    font-size: 13px;
+  }
+
+  .pf-sort {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .pf-sort:hover,
+  .pf-sort:focus-visible {
+    color: var(--pf-color-primary);
+  }
+
+  .pf-sort__icon {
+    font-size: 10px;
+    opacity: 0.55;
+  }
+
+  th[aria-sort='ascending'] .pf-sort__icon,
+  th[aria-sort='descending'] .pf-sort__icon {
+    opacity: 1;
+    color: var(--pf-color-primary);
+  }
+
   .pf-form-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

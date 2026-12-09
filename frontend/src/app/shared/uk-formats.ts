@@ -64,3 +64,100 @@ export function periodLabel(payFrequency: string, periodNumber: number): string 
     ? `Month ${periodNumber}`
     : `Week ${periodNumber}`;
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * An API date (2024-04-06) the way a UK reader writes it: 6 Apr 2024.
+ *
+ * The string is split rather than passed through Date. new Date('2024-04-06')
+ * is midnight UTC, and anywhere west of Greenwich that is still the 5th - on
+ * a tax-year boundary that is the difference between two tax years. Month
+ * names come from the table above because en-GB's own short form of September
+ * is "Sept" in some browsers and "Sep" in others.
+ *
+ * A value that is not a date comes back untouched rather than as "NaN Undefined".
+ */
+export function formatDate(value: string | null | undefined, empty = '-'): string {
+  if (!value) {
+    return empty;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  const month = match ? MONTHS[Number(match[2]) - 1] : undefined;
+  return match && month ? `${Number(match[3])} ${month} ${match[1]}` : value;
+}
+
+export interface CatalogueEntry {
+  code: string;
+  label: string;
+}
+
+/**
+ * Labels for the codes the framework catalogue does not cover. Contract types
+ * and pay frequencies are in the catalogue and are looked up there first, so
+ * a new one added on the server needs no change here.
+ */
+const ENUM_LABELS: Record<string, string> = {
+  cumulative: 'Cumulative',
+  non_cumulative: 'Non-cumulative',
+  manual: 'Manual entry',
+  hmrc_notice: 'HMRC notice',
+  employee_create: 'Set when hired',
+  p45: 'P45',
+  p46: 'P46',
+  annual: 'Annual',
+  alternative: 'Alternative',
+  active: 'Active',
+  superseded: 'Superseded',
+};
+
+/** 'director_ni_method' becomes 'Director ni method' - a last resort, but readable. */
+export function humanize(code: string): string {
+  const text = code.replace(/[_-]+/g, ' ').trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : code;
+}
+
+/**
+ * The label to show for an enum code: the catalogue's own wording if it has
+ * one, then the table above, then a humanised version of the code itself.
+ */
+export function enumLabel(
+  code: string | null | undefined,
+  catalogue?: readonly CatalogueEntry[],
+): string {
+  if (!code) {
+    return '-';
+  }
+  return catalogue?.find((c) => c.code === code)?.label ?? ENUM_LABELS[code] ?? humanize(code);
+}
+
+const LONDON_PARTS = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/London',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * A timestamp in UK local time: 1 Jul 2026, 13:30.
+ *
+ * The API sends UTC. A pay run calculated at 00:30 on 1 July is 1 July in
+ * London but 30 June in UTC, and the payslip date has to be the London one.
+ * A timestamp with no offset is read as UTC, because that is what the API
+ * means by it; the browser would otherwise read it as local time.
+ */
+export function formatDateTime(value: string | null | undefined, empty = '-'): string {
+  if (!value) {
+    return empty;
+  }
+  const hasOffset = /(Z|[+-]\d{2}:?\d{2})$/i.test(value);
+  const date = new Date(hasOffset ? value : `${value}Z`);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  const parts = Object.fromEntries(LONDON_PARTS.formatToParts(date).map((p) => [p.type, p.value]));
+  return `${Number(parts['day'])} ${MONTHS[Number(parts['month']) - 1]} ${parts['year']}, ${parts['hour']}:${parts['minute']}`;
+}
